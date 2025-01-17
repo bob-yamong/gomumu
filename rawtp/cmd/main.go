@@ -24,10 +24,10 @@ import (
 	// containerd
 
 	// bpf2go로 생성된 코드 (RawTpBpf)
-	"rawtp_go/RawTpBpf"
+	"rawtp/RawTpBpf"
 
 	// 내부 패키지 (policy, eventlogger, flush_map 등)
-	"rawtp_go/pkg"
+	"rawtp/pkg"
 )
 
 // 아래 주석은 bpf2go 명령 예시

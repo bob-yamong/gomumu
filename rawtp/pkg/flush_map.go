@@ -3,7 +3,7 @@ package pkg
 
 import (
 	"errors"
-	"rawtp_go/RawTpBpf"
+	"rawtp/RawTpBpf"
 
 	"github.com/cilium/ebpf"
 )
