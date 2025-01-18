@@ -49,11 +49,8 @@ struct policy_key {
 };
 
 // 일반 정책 플래그
-#define POLICY_AUDIT        (1 << 27)  // 감사 로깅 활성화
-#define POLICY_DENY         (1 << 28)  // 명시적 거부 (기본 허용 시)
-#define POLICY_ALLOW        (1 << 29)  // 명시적 허용 (기본 거부 시)
-#define POLICY_OWNER        (1 << 30)  // 소유자에게만 적용
-#define POLICY_RECURSIVE    (1 << 31)  // 재귀적으로 적용 (디렉토리 등)
+#define POLICY_AUDIT        (1 << 27)  // 차단 없이 로깅만
+#define POLICY_RECURSIVE    (1 << 28)  // 재귀적으로 적용 (디렉토리 등)
 
 // 파일 관련 플래그
 #define POLICY_FILE_READ    (1 << 0)   // 파일 읽기 허용
@@ -71,9 +68,9 @@ struct file_policy {
 };
 
 // 네트워크 관련 플래그
-#define POLICY_NET_CONNECT  (1 << 7)   // 네트워크 연결 허용
-#define POLICY_NET_SRC      (1 << 8)   // 인바운드 규칙 허용
-#define POLICY_NET_DST      (1 << 9)   // 아웃바운드 규칙 허용
+#define POLICY_NET_CONNECT  (1 << 7)   // 네트워크 관련 flag
+#define POLICY_NET_SRC      (1 << 8)   // 인바운드 규칙 차단
+#define POLICY_NET_DST      (1 << 9)   // 아웃바운드 규칙 차단
 struct network_policy {
     __be32 ip;
     __be32 subnet_mask;
@@ -85,7 +82,7 @@ struct network_policy {
 
 // 프로세스 관련 플래그
 #define POLICY_PROC_FORK    (1 << 11)  // 프로세스 포크 허용
-#define POLICY_PROC_EXEC    (1 << 12)  // 새 프로그램 실행 허용
+#define POLICY_PROC_EXEC    (1 << 12)  // 하위 프로세스 생성 차단
 #define POLICY_PROC_KILL    (1 << 13)  // 프로세스 종료 허용
 #define POLICY_PROC_SETUID    (1 << 14)  // 권한상승 차단
 struct process_policy {
