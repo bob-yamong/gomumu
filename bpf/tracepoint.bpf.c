@@ -678,11 +678,11 @@ int trace_sys_exit_shutdown(struct trace_event_raw_sys_exit *ctx) {
 
 SEC("tracepoint/syscalls/sys_enter_recvmsg")
 int trace_sys_enter_recvmsg(struct trace_event_raw_sys_enter *ctx) {
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
-    void *msg_ptr = (void *)BPF_CORE_READ(ctx, args[1]);
+    // struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+    // struct map_key key = get_map_key(&ct);
+    // void *msg_ptr = (void *)BPF_CORE_READ(ctx, args[1]);
 
-    bpf_map_update_elem(&recvmsg_args_map, &key, &msg_ptr, BPF_ANY);
+    // bpf_map_update_elem(&recvmsg_args_map, &key, &msg_ptr, BPF_ANY);
 
     struct event_t *e = handle_enter_event(BPF_CORE_READ(ctx, id));
     if (!e) 
@@ -1704,11 +1704,11 @@ int trace_sys_exit_pivot_root(struct trace_event_raw_sys_exit *ctx) {
 
 SEC("tracepoint/syscalls/sys_enter_getdents")
 int trace_sys_enter_getdents(struct trace_event_raw_sys_enter *ctx) {
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
-    void *dirents_ptr = (void *)BPF_CORE_READ(ctx, args[1]);
+    // struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+    // struct map_key key = get_map_key(&ct);
+    // void *dirents_ptr = (void *)BPF_CORE_READ(ctx, args[1]);
 
-    bpf_map_update_elem(&getdents_args_map, &key, &dirents_ptr, BPF_ANY);
+    // bpf_map_update_elem(&getdents_args_map, &key, &dirents_ptr, BPF_ANY);
 
     struct event_t *e = handle_enter_event(BPF_CORE_READ(ctx, id));
     if (!e) 
@@ -1721,44 +1721,44 @@ int trace_sys_enter_getdents(struct trace_event_raw_sys_enter *ctx) {
     return 0;
 }
 
-SEC("tracepoint/syscalls/sys_exit_getdents")
-int trace_sys_exit_getdents(struct trace_event_raw_sys_exit *ctx) {
-    __s64 ret = BPF_CORE_READ(ctx, ret);
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
+// SEC("tracepoint/syscalls/sys_exit_getdents")
+// int trace_sys_exit_getdents(struct trace_event_raw_sys_exit *ctx) {
+//     __s64 ret = BPF_CORE_READ(ctx, ret);
+//     struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+//     struct map_key key = get_map_key(&ct);
 
-    struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
-    if (!e)
-        goto cleanup;
+//     struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
+//     if (!e)
+//         goto cleanup;
 
-    e->ret = ret;
-    e->is_valid = false;
+//     e->ret = ret;
+//     e->is_valid = false;
 
-    if (ret >= 0) {
-        __u64 *dirents_ptr = bpf_map_lookup_elem(&getdents_args_map, &key);
-        if (dirents_ptr) {
-            struct linux_dirent dirents;
-            if (bpf_probe_read_user(&dirents, sizeof(dirents), (void *)*dirents_ptr) == 0) {
-                e->arg_u64[0] = dirents.d_ino;
-                e->is_valid = true;
-            }
-        }
-    }
+//     if (ret >= 0) {
+//         __u64 *dirents_ptr = bpf_map_lookup_elem(&getdents_args_map, &key);
+//         if (dirents_ptr) {
+//             struct linux_dirent dirents;
+//             if (bpf_probe_read_user(&dirents, sizeof(dirents), (void *)*dirents_ptr) == 0) {
+//                 e->arg_u64[0] = dirents.d_ino;
+//                 e->is_valid = true;
+//             }
+//         }
+//     }
 
-    bpf_ringbuf_submit(e, 0);
+//     bpf_ringbuf_submit(e, 0);
 
-cleanup:
-    bpf_map_delete_elem(&getsockopt_args_map, &key);
-    return 0;
-}
+// cleanup:
+//     bpf_map_delete_elem(&getsockopt_args_map, &key);
+//     return 0;
+// }
 
 SEC("tracepoint/syscalls/sys_enter_getdents64")
 int trace_sys_enter_getdents64(struct trace_event_raw_sys_enter *ctx) {
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
-    void *dirents_ptr = (void *)BPF_CORE_READ(ctx, args[1]);
+    // struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+    // struct map_key key = get_map_key(&ct);
+    // void *dirents_ptr = (void *)BPF_CORE_READ(ctx, args[1]);
 
-    bpf_map_update_elem(&getdents64_args_map, &key, &dirents_ptr, BPF_ANY);
+    // bpf_map_update_elem(&getdents64_args_map, &key, &dirents_ptr, BPF_ANY);
 
     struct event_t *e = handle_enter_event(BPF_CORE_READ(ctx, id));
     if (!e) 
@@ -1771,36 +1771,36 @@ int trace_sys_enter_getdents64(struct trace_event_raw_sys_enter *ctx) {
     return 0;
 }
 
-SEC("tracepoint/syscalls/sys_exit_getdents64")
-int trace_sys_exit_getdents64(struct trace_event_raw_sys_exit *ctx) {
-    __s64 ret = BPF_CORE_READ(ctx, ret);
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
+// SEC("tracepoint/syscalls/sys_exit_getdents64")
+// int trace_sys_exit_getdents64(struct trace_event_raw_sys_exit *ctx) {
+//     __s64 ret = BPF_CORE_READ(ctx, ret);
+//     struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+//     struct map_key key = get_map_key(&ct);
 
-    struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
-    if (!e)
-        goto cleanup;
+//     struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
+//     if (!e)
+//         goto cleanup;
 
-    e->ret = ret;
-    e->is_valid = false;
+//     e->ret = ret;
+//     e->is_valid = false;
 
-    if (ret >= 0) {
-        __u64 *dirents_ptr = bpf_map_lookup_elem(&getdents64_args_map, &key);
-        if (dirents_ptr) {
-            struct linux_dirent64 dirents;
-            if (bpf_probe_read_user(&dirents, sizeof(dirents), (void *)*dirents_ptr) == 0) {
-                e->arg_u64[0] = dirents.d_ino;
-                e->is_valid = true;
-            }
-        }
-    }
+//     if (ret >= 0) {
+//         __u64 *dirents_ptr = bpf_map_lookup_elem(&getdents64_args_map, &key);
+//         if (dirents_ptr) {
+//             struct linux_dirent64 dirents;
+//             if (bpf_probe_read_user(&dirents, sizeof(dirents), (void *)*dirents_ptr) == 0) {
+//                 e->arg_u64[0] = dirents.d_ino;
+//                 e->is_valid = true;
+//             }
+//         }
+//     }
 
-    bpf_ringbuf_submit(e, 0);
+//     bpf_ringbuf_submit(e, 0);
 
-cleanup:
-    bpf_map_delete_elem(&getsockopt_args_map, &key);
-    return 0;
-}
+// cleanup:
+//     bpf_map_delete_elem(&getsockopt_args_map, &key);
+//     return 0;
+// }
 
 SEC("tracepoint/syscalls/sys_enter_link")
 int trace_sys_enter_link(struct trace_event_raw_sys_enter *ctx) {
@@ -3856,15 +3856,15 @@ int trace_sys_exit_setresuid(struct trace_event_raw_sys_exit *ctx) {
 
 SEC("tracepoint/syscalls/sys_enter_getresuid")
 int trace_sys_enter_getresuid(struct trace_event_raw_sys_enter *ctx) {
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
-    struct resuid_args args = {
-        .ruid = (__u64)(void *)BPF_CORE_READ(ctx, args[0]),
-        .euid = (__u64)(void *)BPF_CORE_READ(ctx, args[1]),
-        .suid = (__u64)(void *)BPF_CORE_READ(ctx, args[2]),
-    };
+    // struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+    // struct map_key key = get_map_key(&ct);
+    // struct resuid_args args = {
+    //     .ruid = (__u64)(void *)BPF_CORE_READ(ctx, args[0]),
+    //     .euid = (__u64)(void *)BPF_CORE_READ(ctx, args[1]),
+    //     .suid = (__u64)(void *)BPF_CORE_READ(ctx, args[2]),
+    // };
 
-    bpf_map_update_elem(&resuid_args_map, &key, &args, BPF_ANY);
+    // bpf_map_update_elem(&resuid_args_map, &key, &args, BPF_ANY);
 
     struct event_t *e = handle_enter_event(BPF_CORE_READ(ctx, id));
     if (!e)
@@ -3874,40 +3874,40 @@ int trace_sys_enter_getresuid(struct trace_event_raw_sys_enter *ctx) {
     return 0;
 }
 
-SEC("tracepoint/syscalls/sys_exit_getresuid")
-int trace_sys_exit_getresuid(struct trace_event_raw_sys_exit *ctx) {
-    __s64 ret = BPF_CORE_READ(ctx, ret);
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
+// SEC("tracepoint/syscalls/sys_exit_getresuid")
+// int trace_sys_exit_getresuid(struct trace_event_raw_sys_exit *ctx) {
+//     __s64 ret = BPF_CORE_READ(ctx, ret);
+//     struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+//     struct map_key key = get_map_key(&ct);
 
-    struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
-    if (!e)
-        goto cleanup;
+//     struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
+//     if (!e)
+//         goto cleanup;
 
-    e->ret = ret;
-    e->is_valid = false;
+//     e->ret = ret;
+//     e->is_valid = false;
     
-    if (ret >= 0) {
-        struct resuid_args *args = bpf_map_lookup_elem(&resuid_args_map, &key);
-        if (args && args->ruid && args->euid && args->suid) {
-            __u32 ruid, euid, suid;
-            if (bpf_probe_read_user(&ruid, sizeof(ruid), (void *)args->ruid) == 0 &&
-                bpf_probe_read_user(&euid, sizeof(euid), (void *)args->euid) == 0 &&
-                bpf_probe_read_user(&suid, sizeof(suid), (void *)args->suid) == 0) {
-                e->arg_u32[0] = ruid;
-                e->arg_u32[1] = euid;
-                e->arg_u32[2] = suid;
-                e->is_valid = true;
-            }
-        }
-    }
+//     if (ret >= 0) {
+//         struct resuid_args *args = bpf_map_lookup_elem(&resuid_args_map, &key);
+//         if (args && args->ruid && args->euid && args->suid) {
+//             __u32 ruid, euid, suid;
+//             if (bpf_probe_read_user(&ruid, sizeof(ruid), (void *)args->ruid) == 0 &&
+//                 bpf_probe_read_user(&euid, sizeof(euid), (void *)args->euid) == 0 &&
+//                 bpf_probe_read_user(&suid, sizeof(suid), (void *)args->suid) == 0) {
+//                 e->arg_u32[0] = ruid;
+//                 e->arg_u32[1] = euid;
+//                 e->arg_u32[2] = suid;
+//                 e->is_valid = true;
+//             }
+//         }
+//     }
 
-    bpf_ringbuf_submit(e, 0);
+//     bpf_ringbuf_submit(e, 0);
 
-cleanup:
-    bpf_map_delete_elem(&resuid_args_map, &key);
-    return 0;
-}
+// cleanup:
+//     bpf_map_delete_elem(&resuid_args_map, &key);
+//     return 0;
+// }
 
 SEC("tracepoint/syscalls/sys_enter_setresgid")
 int trace_sys_enter_setresgid(struct trace_event_raw_sys_enter *ctx) {
@@ -3937,15 +3937,15 @@ int trace_sys_exit_setresgid(struct trace_event_raw_sys_exit *ctx) {
 
 SEC("tracepoint/syscalls/sys_enter_getresgid")
 int trace_sys_enter_getresgid(struct trace_event_raw_sys_enter *ctx) {
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
-    struct resgid_args args = {
-        .rgid = (__u64)(void *)BPF_CORE_READ(ctx, args[0]),
-        .egid = (__u64)(void *)BPF_CORE_READ(ctx, args[1]),
-        .sgid = (__u64)(void *)BPF_CORE_READ(ctx, args[2]),
-    };
+    // struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+    // struct map_key key = get_map_key(&ct);
+    // struct resgid_args args = {
+    //     .rgid = (__u64)(void *)BPF_CORE_READ(ctx, args[0]),
+    //     .egid = (__u64)(void *)BPF_CORE_READ(ctx, args[1]),
+    //     .sgid = (__u64)(void *)BPF_CORE_READ(ctx, args[2]),
+    // };
 
-    bpf_map_update_elem(&resgid_args_map, &key, &args, BPF_ANY);
+    // bpf_map_update_elem(&resgid_args_map, &key, &args, BPF_ANY);
 
     struct event_t *e = handle_enter_event(BPF_CORE_READ(ctx, id));
     if (!e)
@@ -3955,40 +3955,40 @@ int trace_sys_enter_getresgid(struct trace_event_raw_sys_enter *ctx) {
     return 0;
 }
 
-SEC("tracepoint/syscalls/sys_exit_getresgid")
-int trace_sys_exit_getresgid(struct trace_event_raw_sys_exit *ctx) {
-    __s64 ret = BPF_CORE_READ(ctx, ret);
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
+// SEC("tracepoint/syscalls/sys_exit_getresgid")
+// int trace_sys_exit_getresgid(struct trace_event_raw_sys_exit *ctx) {
+//     __s64 ret = BPF_CORE_READ(ctx, ret);
+//     struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+//     struct map_key key = get_map_key(&ct);
 
-    struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
-    if (!e)
-        goto cleanup;
+//     struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
+//     if (!e)
+//         goto cleanup;
 
-    e->ret = ret;
-    e->is_valid = false;
+//     e->ret = ret;
+//     e->is_valid = false;
     
-    if (ret >= 0) {
-        struct resgid_args *args = bpf_map_lookup_elem(&resgid_args_map, &key);
-        if (args && args->rgid && args->egid && args->sgid) {
-            __u32 rgid, egid, sgid;
-            if (bpf_probe_read_user(&rgid, sizeof(rgid), (void *)args->rgid) == 0 &&
-                bpf_probe_read_user(&egid, sizeof(egid), (void *)args->egid) == 0 &&
-                bpf_probe_read_user(&sgid, sizeof(sgid), (void *)args->sgid) == 0) {
-                e->arg_u32[0] = rgid;
-                e->arg_u32[1] = egid;
-                e->arg_u32[2] = sgid;
-                e->is_valid = true;
-            }
-        }
-    }
+//     if (ret >= 0) {
+//         struct resgid_args *args = bpf_map_lookup_elem(&resgid_args_map, &key);
+//         if (args && args->rgid && args->egid && args->sgid) {
+//             __u32 rgid, egid, sgid;
+//             if (bpf_probe_read_user(&rgid, sizeof(rgid), (void *)args->rgid) == 0 &&
+//                 bpf_probe_read_user(&egid, sizeof(egid), (void *)args->egid) == 0 &&
+//                 bpf_probe_read_user(&sgid, sizeof(sgid), (void *)args->sgid) == 0) {
+//                 e->arg_u32[0] = rgid;
+//                 e->arg_u32[1] = egid;
+//                 e->arg_u32[2] = sgid;
+//                 e->is_valid = true;
+//             }
+//         }
+//     }
 
-    bpf_ringbuf_submit(e, 0);
+//     bpf_ringbuf_submit(e, 0);
 
-cleanup:
-    bpf_map_delete_elem(&resgid_args_map, &key);
-    return 0;
-}
+// cleanup:
+//     bpf_map_delete_elem(&resgid_args_map, &key);
+//     return 0;
+// }
 
 SEC("tracepoint/syscalls/sys_enter_setreuid")
 int trace_sys_enter_setreuid(struct trace_event_raw_sys_enter *ctx) {
@@ -4194,11 +4194,11 @@ int trace_sys_exit_setrlimit(struct trace_event_raw_sys_exit *ctx) {
 
 SEC("tracepoint/syscalls/sys_enter_getrlimit")
 int trace_sys_enter_getrlimit(struct trace_event_raw_sys_enter *ctx) {
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
-    void *rlim_ptr = (void *)BPF_CORE_READ(ctx, args[1]);
+    // struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+    // struct map_key key = get_map_key(&ct);
+    // void *rlim_ptr = (void *)BPF_CORE_READ(ctx, args[1]);
 
-    bpf_map_update_elem(&getrlimit_args_map, &key, &rlim_ptr, BPF_ANY);
+    // bpf_map_update_elem(&getrlimit_args_map, &key, &rlim_ptr, BPF_ANY);
 
     struct event_t *e = handle_enter_event(BPF_CORE_READ(ctx, id));
     if (!e)
@@ -4210,37 +4210,37 @@ int trace_sys_enter_getrlimit(struct trace_event_raw_sys_enter *ctx) {
     return 0;
 }
 
-SEC("tracepoint/syscalls/sys_exit_getrlimit")
-int trace_sys_exit_getrlimit(struct trace_event_raw_sys_exit *ctx) {
-    __s64 ret = BPF_CORE_READ(ctx, ret);
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
+// SEC("tracepoint/syscalls/sys_exit_getrlimit")
+// int trace_sys_exit_getrlimit(struct trace_event_raw_sys_exit *ctx) {
+//     __s64 ret = BPF_CORE_READ(ctx, ret);
+//     struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+//     struct map_key key = get_map_key(&ct);
 
-    struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
-    if (!e)
-        goto cleanup;
+//     struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
+//     if (!e)
+//         goto cleanup;
 
-    e->ret = ret;
-    e->is_valid = false;
+//     e->ret = ret;
+//     e->is_valid = false;
     
-    if (ret >= 0) {
-        __u64 *rlim_ptr = bpf_map_lookup_elem(&getrlimit_args_map, &key);
-        if (rlim_ptr) {
-            struct rlimit rlim;
-            if (bpf_probe_read_user(&rlim, sizeof(rlim), (void *)*rlim_ptr) == 0) {
-                e->arg_u64[0] = rlim.rlim_cur;
-                e->arg_u64[1] = rlim.rlim_max;
-                e->is_valid = true;
-            }
-        }
-    }
+//     if (ret >= 0) {
+//         __u64 *rlim_ptr = bpf_map_lookup_elem(&getrlimit_args_map, &key);
+//         if (rlim_ptr) {
+//             struct rlimit rlim;
+//             if (bpf_probe_read_user(&rlim, sizeof(rlim), (void *)*rlim_ptr) == 0) {
+//                 e->arg_u64[0] = rlim.rlim_cur;
+//                 e->arg_u64[1] = rlim.rlim_max;
+//                 e->is_valid = true;
+//             }
+//         }
+//     }
 
-    bpf_ringbuf_submit(e, 0);
+//     bpf_ringbuf_submit(e, 0);
 
-cleanup:
-    bpf_map_delete_elem(&getrlimit_args_map, &key);
-    return 0;
-}
+// cleanup:
+//     bpf_map_delete_elem(&getrlimit_args_map, &key);
+//     return 0;
+// }
 
 SEC("tracepoint/syscalls/sys_enter_prlimit64")
 int trace_sys_enter_prlimit(struct trace_event_raw_sys_enter *ctx) {
@@ -4917,14 +4917,14 @@ int trace_sys_exit_munlockall(struct trace_event_raw_sys_exit *ctx) {
 
 SEC("tracepoint/syscalls/sys_enter_capget")
 int trace_sys_enter_capget(struct trace_event_raw_sys_enter *ctx) {
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
-    struct capget_args args = {
-        .hdrp = BPF_CORE_READ(ctx, args[0]),
-        .datap = BPF_CORE_READ(ctx, args[1])
-    };
+    // struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+    // struct map_key key = get_map_key(&ct);
+    // struct capget_args args = {
+    //     .hdrp = BPF_CORE_READ(ctx, args[0]),
+    //     .datap = BPF_CORE_READ(ctx, args[1])
+    // };
 
-    bpf_map_update_elem(&capget_args_map, &key, &args, BPF_ANY);
+    // bpf_map_update_elem(&capget_args_map, &key, &args, BPF_ANY);
 
     struct event_t *e = handle_enter_event(BPF_CORE_READ(ctx, id));
     if (!e)
@@ -4934,42 +4934,42 @@ int trace_sys_enter_capget(struct trace_event_raw_sys_enter *ctx) {
     return 0;
 }
 
-SEC("tracepoint/syscalls/sys_exit_capget")
-int trace_sys_exit_capget(struct trace_event_raw_sys_exit *ctx) {
-    __s64 ret = BPF_CORE_READ(ctx, ret);
-    struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
-    struct map_key key = get_map_key(&ct);
+// SEC("tracepoint/syscalls/sys_exit_capget")
+// int trace_sys_exit_capget(struct trace_event_raw_sys_exit *ctx) {
+//     __s64 ret = BPF_CORE_READ(ctx, ret);
+//     struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+//     struct map_key key = get_map_key(&ct);
 
-    struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
-    if (!e)
-        goto cleanup;
+//     struct event_t *e = handle_exit_event(BPF_CORE_READ(ctx, id));
+//     if (!e)
+//         goto cleanup;
 
-    e->ret = ret;
-    e->is_valid = false;
+//     e->ret = ret;
+//     e->is_valid = false;
     
-    if (ret >= 0) {
-        struct capget_args *args = bpf_map_lookup_elem(&capget_args_map, &key);
-        if (args) {
-            struct __user_cap_header_struct header;
-            struct __user_cap_data_struct data;
-            if (bpf_probe_read_user(&header, sizeof(header), (void *)args->hdrp) == 0 &&
-                bpf_probe_read_user(&data, sizeof(data), (void *)args->datap) == 0) {
-                e->arg_u32[0] = header.version;
-                e->arg_u32[1] = header.pid;
-                e->arg_u32[2] = data.effective;
-                e->arg_u32[3] = data.permitted;
-                e->arg_u32[4] = data.inheritable;
-                e->is_valid = true;
-            }
-        }
-    }
+//     if (ret >= 0) {
+//         struct capget_args *args = bpf_map_lookup_elem(&capget_args_map, &key);
+//         if (args) {
+//             struct __user_cap_header_struct header;
+//             struct __user_cap_data_struct data;
+//             if (bpf_probe_read_user(&header, sizeof(header), (void *)args->hdrp) == 0 &&
+//                 bpf_probe_read_user(&data, sizeof(data), (void *)args->datap) == 0) {
+//                 e->arg_u32[0] = header.version;
+//                 e->arg_u32[1] = header.pid;
+//                 e->arg_u32[2] = data.effective;
+//                 e->arg_u32[3] = data.permitted;
+//                 e->arg_u32[4] = data.inheritable;
+//                 e->is_valid = true;
+//             }
+//         }
+//     }
 
-    bpf_ringbuf_submit(e, 0);
+//     bpf_ringbuf_submit(e, 0);
 
-cleanup:
-    bpf_map_delete_elem(&capget_args_map, &key);
-    return 0;
-}
+// cleanup:
+//     bpf_map_delete_elem(&capget_args_map, &key);
+//     return 0;
+// }
 
 SEC("tracepoint/syscalls/sys_enter_prctl")
 int trace_sys_enter_prctl(struct trace_event_raw_sys_enter *ctx) {

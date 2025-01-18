@@ -36,95 +36,95 @@ struct {
     __type(value, __u64);
 } socketpair_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct getsockopt_args);
-} getsockopt_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct getsockopt_args);
+// } getsockopt_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct sock_addr_args);
-} getsockname_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct sock_addr_args);
+// } getsockname_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct sock_addr_args);
-} getpeername_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct sock_addr_args);
+// } getpeername_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct sock_addr_args);
-} accept_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct sock_addr_args);
+// } accept_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct sock_addr_args);
-} accept4_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct sock_addr_args);
+// } accept4_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct sock_addr_args);
-} recvfrom_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct sock_addr_args);
+// } recvfrom_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, __u64);
-} recvmsg_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, __u64);
+// } recvmsg_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, __u64);
-} getdents_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, __u64);
+// } getdents_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, __u64);
-} getdents64_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, __u64);
+// } getdents64_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct resuid_args);
-} resuid_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct resuid_args);
+// } resuid_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct resgid_args);
-} resgid_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct resgid_args);
+// } resgid_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, __u64);
-} getrlimit_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, __u64);
+// } getrlimit_args_map SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, struct map_key);
-    __type(value, struct capget_args);
-} capget_args_map SEC(".maps");
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 1024);
+//     __type(key, struct map_key);
+//     __type(value, struct capget_args);
+// } capget_args_map SEC(".maps");
 
 #endif
