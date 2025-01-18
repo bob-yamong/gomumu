@@ -202,7 +202,8 @@ static __always_inline __u32 match_policy(struct task_struct *task, enum policy_
             for (int i = 0; i < MAX_POLICIES_PER_CONTAINER; i++) {
                 if (i >= value->num_network_policies)
                     break;
-                bpf_printk("network policy ip:%u, port:%u, protocol:%u, flags:%u from pid_ns_id: %u, mnt_ns_id: %u\n", value->network_policies[i].ip, value->network_policies[i].port, value->network_policies[i].protocol, value->network_policies[i].flags, key.pid_ns_id, key.mnt_ns_id);
+                bpf_printk("network policy ip:%u, port:%u, protocol:%u, ", value->network_policies[i].ip, value->network_policies[i].port, value->network_policies[i].protocol);
+                bpf_printk("flags:%u from pid_ns_id: %u, mnt_ns_id: %u\n", value->network_policies[i].flags, key.pid_ns_id, key.mnt_ns_id);
                 if (value->network_policies[i].ip == net->ip &&
                     (value->network_policies[i].port == net->port || value->network_policies[i].port == 0) &&
                     (value->network_policies[i].protocol == net->protocol || value->network_policies[i].protocol == 0))
