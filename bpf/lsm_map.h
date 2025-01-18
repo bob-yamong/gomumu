@@ -1,11 +1,11 @@
-#ifndef BPF_MAP_STRUCTS_H
-#define BPF_MAP_STRUCTS_H
+#ifndef LSM_MAP_H
+#define LSM_MAP_H
 
 #include <bpf/bpf_core_read.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
 
-#include "policy_map_structs.h"
+#include "lsm_policy.h"
 
 #define ETH_P_IP 0x0800  // Define IPv4 Ethernet type
 #define AF_INET 2    // IPv4
