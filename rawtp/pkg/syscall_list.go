@@ -4,7 +4,7 @@ package pkg
 import (
 	// "github.com/cilium/ebpf"
 	"log"
-	"rawtp_go/RawTpBpf"
+	"rawtp/RawTpBpf"
 )
 
 // InitSyscallMap: syscall 번호→문자열 매핑
