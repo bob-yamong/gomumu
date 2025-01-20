@@ -1,5 +1,4 @@
-// pkg/policy.go
-package pkg
+package policy
 
 import (
     "fmt"
@@ -39,9 +38,9 @@ type YamlTracepointPolicy struct {
 }
 
 type YamlContainerPolicy struct {
-    ContainerName    string           `yaml:"container_name"`
-    RawTpPolicy      bool             `yaml:"raw_tp_policy"`
-    LsmPolicies      YamlLsmPolicy    `yaml:"lsm_policies"`
+    ContainerName    string              `yaml:"container_name"`
+    RawTpPolicy      bool                `yaml:"raw_tp_policy"`
+    LsmPolicies      YamlLsmPolicy       `yaml:"lsm_policies"`
     TracepointPolicy YamlTracepointPolicy `yaml:"tracepoint_policy"`
 }
 
@@ -51,6 +50,7 @@ type YamlPolicy struct {
     Containers []YamlContainerPolicy `yaml:"containers"`
 }
 
+// LoadYamlPolicy reads the YAML file at `path` and unmarshals it into YamlPolicy.
 func LoadYamlPolicy(path string) (*YamlPolicy, error) {
     data, err := os.ReadFile(path)
     if err != nil {
