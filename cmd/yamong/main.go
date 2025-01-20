@@ -21,8 +21,8 @@ import (
     // 사용자 구현 패키지들
     "github.com/bob-yamong/gomumu/pkg/event"
     "github.com/bob-yamong/gomumu/pkg/policy"
-    ringbuf2 "github.com/bob-yamong/gomumu/pkg/ringbuf"
-    yamongSyscall "github.com/bob-yamong/gomumu/pkg/syscall"
+    rawtp_rb "github.com/bob-yamong/gomumu/pkg/ringbuf"
+    syscall_map "github.com/bob-yamong/gomumu/pkg/syscall"
 )
 
 var (
@@ -77,7 +77,7 @@ func main() {
     if objs.SyscallMap == nil {
         log.Printf("Warning: objs.SyscallMap is nil, cannot InitSyscallMap")
     } else {
-        if err := yamongSyscall.InitSyscallMap(objs.SyscallMap); err != nil {
+        if err := syscall_map.InitSyscallMap(objs.SyscallMap); err != nil {
             log.Printf("InitSyscallMap error: %v", err)
         }
     }
@@ -117,7 +117,7 @@ func main() {
     wg.Add(1)
     go func() {
         defer wg.Done()
-        ringbuf2.ConsumeRingbuf(ctx, &wg, rb, evtLogger)
+        rawtp_rb.ConsumeRingbuf(ctx, &wg, rb, evtLogger)
     }()
 
     // policy 파일 watch goroutine
