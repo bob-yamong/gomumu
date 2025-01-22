@@ -24,6 +24,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/scheme"
 )
 
+func init() {
+	SchemeBuilder.Register(
+		&PodDetail{},
+		&PodDetailList{},
+		//&policy{},
+		//&policylist{}
+	)
+}
+
 var (
 	// GroupVersion is group version used to register these objects
 	GroupVersion = schema.GroupVersion{Group: "watch.yamong.com", Version: "v1alpha1"}
