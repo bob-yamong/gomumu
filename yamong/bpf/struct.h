@@ -5,7 +5,6 @@ struct current_task  {
     __u64 count;
     __u64 timestamp;
     __s32 syscall_nr;
-    __s32 event_id; // 현재 syscall_nr로 사용 중임 추후 삭제
     __u64 cgroup_id;
     __u32 pid_namespace;
     __u32 mnt_namespace;
@@ -40,48 +39,5 @@ struct event_t {
     __u16 addr_family;
     __u8 ipv6_addr[16];
 };
-
-// struct event_key {
-//     __s32 event_id;
-//     __u32 pid_namespace;
-// };
-
-struct map_key {
-    __u32 pid;
-    __u32 tid;
-    __u32 pid_namespace;
-};
-
-// struct getsockopt_args {
-//     void *optval_ptr;
-//     __u32 *optlen_ptr;
-// };
-
-// struct sock_addr_args {
-//     void *addr_ptr;
-//     __u64 *addrlen_ptr;
-// };
-
-// struct timespec_args {
-//     __kernel_time64_t tv_sec;
-//     long tv_nsec;
-// };
-
-// struct resuid_args {
-//     __u64 ruid;
-//     __u64 euid;
-//     __u64 suid;
-// };
-
-// struct resgid_args {
-//     __u64 rgid;
-//     __u64 egid;
-//     __u64 sgid;
-// };
-
-// struct capget_args {
-//     __u64 hdrp;
-//     __u64 datap;
-// };
 
 #endif
