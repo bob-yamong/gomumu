@@ -38,7 +38,7 @@ func PopulateSyscallMap(m *ebpf.Map) error {
 
         // cilium/ebpf v0.17.x에서 "UpdateUnsafe" 대신 "Update" 사용
         // key, value는 포인터나 값으로 전달 가능 (버전마다 다름)
-        // 일반적으로 아래처럼 &nr, &val로 넘기면 됩니다.
+        // 일반적으로 아래처럼 &nr, &val로 넘기면 됨
         if err := m.Update(&nr32, &val, ebpf.UpdateAny); err != nil {
             return fmt.Errorf("failed to update syscall_map: key=%d val=%s: %w", nr, name, err)
         }
