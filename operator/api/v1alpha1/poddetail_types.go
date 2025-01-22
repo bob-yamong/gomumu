@@ -17,22 +17,24 @@ limitations under the License.
 package v1alpha1
 
 import (
-    metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type ContainerInfo struct {
-    ContainerName string `json:"containerName,omitempty"`
-    ContainerID   string `json:"containerID,omitempty"`
+	ContainerName string `json:"containerName,omitempty"`
+	ContainerID   string `json:"containerID,omitempty"`
 }
 
 type PodDetailSpec struct {
-    NodeName   string          `json:"nodeName,omitempty"`
-    PodName    string          `json:"podName,omitempty"`
-    Containers []ContainerInfo `json:"containers,omitempty"`
+	NodeName   string            `json:"nodeName,omitempty"`
+	PodName    string            `json:"podName,omitempty"`
+	Containers []ContainerInfo   `json:"containers,omitempty"`
+	Namespace  string            `json:"namespace,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
 }
 
 type PodDetailStatus struct {
-    LastUpdateTime *metav1.Time `json:"lastUpdateTime,omitempty"`
+	LastUpdateTime *metav1.Time `json:"lastUpdateTime,omitempty"`
 }
 
 //+kubebuilder:object:root=true
@@ -40,19 +42,18 @@ type PodDetailStatus struct {
 
 // PodDetail is the Schema for the poddetails API
 type PodDetail struct {
-    metav1.TypeMeta   `json:",inline"`
-    metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-    Spec   PodDetailSpec   `json:"spec,omitempty"`
-    Status PodDetailStatus `json:"status,omitempty"`
+	Spec   PodDetailSpec   `json:"spec,omitempty"`
+	Status PodDetailStatus `json:"status,omitempty"`
 }
 
 //+kubebuilder:object:root=true
 
 // PodDetailList contains a list of PodDetail
 type PodDetailList struct {
-    metav1.TypeMeta `json:",inline"`
-    metav1.ListMeta `json:"metadata,omitempty"`
-    Items           []PodDetail `json:"items"`
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+	Items           []PodDetail `json:"items"`
 }
-

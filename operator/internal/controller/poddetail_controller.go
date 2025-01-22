@@ -17,6 +17,7 @@ package controller
 
 import (
 	"context"
+	"reflect"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -97,6 +98,8 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 				NodeName:   pod.Spec.NodeName,
 				PodName:    pod.Name,
 				Containers: containers,
+				Namespace:  pod.Namespace,
+				Labels:     pod.Labels,
 			},
 			Status: watchv1alpha1.PodDetailStatus{
 				LastUpdateTime: &metav1.Time{Time: time.Now()},
@@ -118,6 +121,16 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		// Update containers if changed
 		if len(podDetail.Spec.Containers) != len(containers) {
 			podDetail.Spec.Containers = containers
+			updated = true
+		}
+		// Update namespace if changed
+		if podDetail.Spec.Namespace != pod.Namespace {
+			podDetail.Spec.Namespace = pod.Namespace
+			updated = true
+		}
+		// Update labels if changed
+		if !reflect.DeepEqual(podDetail.Spec.Labels, pod.Labels) {
+			podDetail.Spec.Labels = pod.Labels
 			updated = true
 		}
 		if updated {
