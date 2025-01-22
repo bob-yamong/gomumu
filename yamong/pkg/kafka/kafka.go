@@ -12,6 +12,7 @@ import (
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/model"
 )
 
+// Kafka 토픽, 파티션, acks, 재시도, 인증, 암호화 등 설정 필요
 // KafkaProducer는 Confluent Kafka Producer 래퍼 구조체
 type KafkaProducer struct {
     producer *ckafka.Producer
