@@ -1,7 +1,7 @@
 BUILD_DIR := ../pkg/eBPF/build
 
 # 빌드할 소스 파일 목록
-BPF_SRC := raw_tracepoint.bpf.c tracepoint.bpf.c enforcement.bpf.c
+BPF_SRC := tracepoint.bpf.c enforcement.bpf.c
 
 # .bpf.c 파일을 .bpf.o 파일로 변환
 BPF_OBJ := $(BPF_SRC:%.bpf.c=$(BUILD_DIR)/%.bpf.o)
