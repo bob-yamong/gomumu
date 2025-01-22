@@ -14,8 +14,8 @@ package eBPF
  그러면 아래 주석의 bpf2go 명령들이 실행되어,
  enforcement, tracepoint, raw_tracepoint 관련 .o 및 .go 파일이 생성됩니다.
 */
-//go:generate go run github.com/cilium/ebpf/cmd/bpf2go -cc clang -cflags "-O2 -g -Wall -Werror -I../../bpf/vmlinux -I/usr/include -I/usr/include/x86_64-linux-gnu" -output-dir build -output-stem enforcement_bpf Enforcement ../../bpf/enforcement.bpf.c
+//go:generate go run github.com/cilium/ebpf/cmd/bpf2go -cc clang -cflags "-O2 -g -Wall -Werror -I../../bpf/vmlinux -I/usr/include -I/usr/include/x86_64-linux-gnu" -output-dir build -output-stem enforcement_bpf -go-package eBPF Enforcement ../../bpf/enforcement.bpf.c
 
-//go:generate go run github.com/cilium/ebpf/cmd/bpf2go -cc clang -cflags "-O2 -g -Wall -Werror -I../../bpf/vmlinux -I/usr/include -I/usr/include/x86_64-linux-gnu" -output-dir build -output-stem tracepoint_bpf Tracepoint ../../bpf/tracepoint.bpf.c
+//go:generate go run github.com/cilium/ebpf/cmd/bpf2go -cc clang -cflags "-O2 -g -Wall -Werror -I../../bpf/vmlinux -I/usr/include -I/usr/include/x86_64-linux-gnu" -output-dir build -output-stem tracepoint_bpf -go-package eBPF Tracepoint ../../bpf/tracepoint.bpf.c
 
-//go:generate go run github.com/cilium/ebpf/cmd/bpf2go -cc clang -cflags "-O2 -g -Wall -Werror -I../../bpf/vmlinux -I/usr/include -I/usr/include/x86_64-linux-gnu" -output-dir build -output-stem raw_tracepoint_bpf RawTracepoint ../../bpf/raw_tracepoint.bpf.c
+//go:generate go run github.com/cilium/ebpf/cmd/bpf2go -cc clang -cflags "-O2 -g -Wall -Werror -I../../bpf/vmlinux -I/usr/include -I/usr/include/x86_64-linux-gnu" -output-dir build -output-stem raw_tracepoint_bpf -go-package eBPF RawTracepoint ../../bpf/raw_tracepoint.bpf.c
