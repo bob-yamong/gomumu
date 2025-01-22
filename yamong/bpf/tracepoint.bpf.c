@@ -51,35 +51,10 @@ static __always_inline struct event_t *ring_buffer(struct current_task ct) {
     return e;
 }
 
-// // 파일 이름 인자가 있는 syscall
-// static const int syscalls_with_filename_1[] = {
-//     __NR_open, __NR_unlink, __NR_unlinkat, __NR_execve, __NR_execveat,
-//     __NR_mkdir, __NR_mkdirat, __NR_rmdir, __NR_renameat, __NR_renameat2,
-//     __NR_symlink, __NR_symlinkat, __NR_link, __NR_linkat,
-//     __NR_chmod, __NR_fchmodat, __NR_chown, __NR_lchown, __NR_fchownat,
-//     __NR_access, __NR_faccessat, __NR_stat, __NR_lstat, __NR_newfstatat,
-//     __NR_truncate, __NR_readlink, __NR_readlinkat
-// };
-// static const int syscalls_with_filename_2[] = {
-//     __NR_openat,
-// };
-
-// static __inline int has_filename_arg(int nr)
-// {
-//     for (int i=0; i < (int)(sizeof(syscalls_with_filename_1)/sizeof(int)); i++){
-//         if (nr == syscalls_with_filename_1[i])
-//             return 1;
-//     }
-//     for (int i=0; i < (int)(sizeof(syscalls_with_filename_2)/sizeof(int)); i++){
-//         if (nr == syscalls_with_filename_2[i])
-//             return 2;
-//     }
-//     return 0;
-// }
-
 SEC("tracepoint/raw_syscalls/sys_enter")
 int sys_enter(struct trace_event_raw_sys_enter *ctx) {
     struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
+    // bpf_printk("syscall: %d\n", ct.syscall_nr);
     
     // syscall map에서 이름을 확인
     char *syscall_name = bpf_map_lookup_elem(&syscall_map, &ct.syscall_nr);
@@ -101,28 +76,7 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
     e->args[4] = ctx->args[4];
     e->args[5] = ctx->args[5];
 
-    // // filename
-    // int farg = has_filename_arg(ct.syscall_nr);
-    // if (farg == 1) {
-    //     const char *p = (const char*)BPF_CORE_READ(ctx, args[0]);
-    //     bpf_probe_read_user_str(e->filename, MAX_FILENAME_LEN, p);
-    // } else if (farg == 2) {
-    //     const char *p = (const char*)BPF_CORE_READ(ctx, args[1]);
-    //     bpf_probe_read_user_str(e->filename, MAX_FILENAME_LEN, p);
-    // }
-
-    // // argv
-    // if (ct.syscall_nr == __NR_execve || ct.syscall_nr == __NR_execveat) {
-    //     const char **argv = (const char**)ctx->args[1];
-    //     #pragma unroll
-    //     for (int i=0; i<MAX_ARGS; i++){
-    //         const char *argp = 0;
-    //         bpf_probe_read_user(&argp, sizeof(argp), &argv[i]);
-    //         if (!argp) break;
-    //         bpf_probe_read_user_str(e->argv[i], MAX_ARG_LEN, argp);
-    //     }
-    // }
-
     bpf_ringbuf_submit(e, 0);
+    
     return 0;
 }
