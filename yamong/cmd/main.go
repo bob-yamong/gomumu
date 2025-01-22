@@ -7,17 +7,17 @@ import (
 	"syscall"
 
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
-	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf"
+	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
 	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
 )
 
 func main() {
     // Kafka 프로듀서 초기화 (예: localhost:9092)
-    err := ringbuf.InitKafkaProducer("localhost:9092")
+    err := aggregator.InitKafkaProducer("localhost:9092")
     if err != nil {
         log.Fatalf("Failed to init Kafka producer: %v", err)
     }
-    defer ringbuf.CloseKafkaProducer()
+    defer aggregator.CloseKafkaProducer()
 
     // BPF 프로그램 로드 & attach
     mgr, err := eBPF.NewTracepointManager("../pkg/eBPF/build/tracepoint.bpf.o")
@@ -40,7 +40,7 @@ func main() {
 
     // aggregator 시작
     eventsChan := mgr.EventsChan() // <-chan []byte
-    ringbuf.StartAggregator(eventsChan, 2) 
+    aggregator.StartAggregator(eventsChan, 2) 
     // "2" → worker 고루틴 개수 예시 (또는 원하는 숫자)
 
     // 시그널 채널 생성
