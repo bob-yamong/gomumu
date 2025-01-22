@@ -53,6 +53,7 @@ static __always_inline struct event_t *ring_buffer(struct current_task ct) {
     return e;
 }
 
+// 새로 만드는데 필요없음
 static __always_inline struct map_key get_map_key(struct current_task *ct) {
     struct map_key key = {
         .pid = ct->pid,

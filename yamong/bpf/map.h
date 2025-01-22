@@ -3,6 +3,14 @@
 
 #include <bpf/bpf_helpers.h>
 
+// syscall 이름 매핑
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 1024);
+    __type(key, __u32);
+    __type(value, char[16]);
+} syscall_map SEC(".maps");
+
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 10240);
@@ -10,13 +18,15 @@ struct {
     __type(value, __s32[120]);    // syscall IDs array
 } syscall_array SEC(".maps");
 
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 10240);
-    __type(key, struct event_key);
-    __type(value, __u8);
-} event_policy_map SEC(".maps");
+// // 사용 중이 아님
+// struct {
+//     __uint(type, BPF_MAP_TYPE_HASH);
+//     __uint(max_entries, 10240);
+//     __type(key, struct event_key);
+//     __type(value, __u8);
+// } event_policy_map SEC(".maps");
 
+// 필요없음
 struct {
     __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
     __uint(max_entries, 10);
