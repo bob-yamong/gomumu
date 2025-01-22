@@ -13,7 +13,7 @@ import (
 
 func main() {
     // Kafka 프로듀서 초기화 (예: localhost:9092)
-    err := aggregator.InitKafkaProducer("localhost:9092")
+    err := aggregator.InitKafkaProducer("113.198.229.153:3001")
     if err != nil {
         log.Fatalf("Failed to init Kafka producer: %v", err)
     }
