@@ -13,6 +13,7 @@ import (
 type tracepointObjects struct {
     // BPF 소스에서 SEC("maps")에 해당하는 맵 (ringbuf)
     Rb *ebpf.Map `ebpf:"rb"`
+    SyscallMap *ebpf.Map `ebpf:"syscall_map"`
 
     // BPF 소스에서 SEC("tracepoint/raw_syscalls/sys_enter")
     // -> BPF_PROG_TYPE_TRACEPOINT
@@ -25,6 +26,10 @@ type TracepointManager struct {
     ring   *ringbuf.Reader  // ringbuf reader
     events chan []byte
     quit   chan struct{}
+}
+
+func (m *TracepointManager) Objs() *tracepointObjects {
+    return m.objs
 }
 
 func NewTracepointManager(pathToBpfO string) (*TracepointManager, error) {
@@ -86,6 +91,8 @@ func (m *TracepointManager) run() {
         case <-m.quit:
             return
         default:
+            // cilium/ebpf: NewReader를 호출할 때 ReaderOptions를 넘길 수 있는데, PollTimeout 값을 지정하지 않으면 기본 타임아웃(1초)으로 동작
+            // EAGAIN일 때 continue로 반복해서 CPU를 태우는 busy loop 방지
             rec, err := m.ring.Read()
             if err != nil {
                 // EAGAIN 등 에러면 재시도
