@@ -1,2 +1,129 @@
 package eBPF
-//기존 코드 방식 따라서 vm ubuntu 20.04에서 테스트 중 
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/cilium/ebpf"
+	"github.com/cilium/ebpf/link"
+	"github.com/cilium/ebpf/ringbuf"
+)
+
+// tracepointObjects: .bpf.o 안에 있는 map/prog에 매핑되는 구조체
+type tracepointObjects struct {
+    // BPF 소스에서 SEC("maps")에 해당하는 맵 (ringbuf)
+    Rb *ebpf.Map `ebpf:"rb"`
+
+    // BPF 소스에서 SEC("tracepoint/raw_syscalls/sys_enter")
+    // -> BPF_PROG_TYPE_TRACEPOINT
+    SysEnter *ebpf.Program `ebpf:"sys_enter"`
+}
+
+type TracepointManager struct {
+    objs   *tracepointObjects
+    link   link.Link        // tracepoint attach 결과
+    ring   *ringbuf.Reader  // ringbuf reader
+    events chan []byte
+    quit   chan struct{}
+}
+
+func NewTracepointManager(pathToBpfO string) (*TracepointManager, error) {
+    // 1) .bpf.o 파일 로드
+    spec, err := ebpf.LoadCollectionSpec(pathToBpfO)
+    if err != nil {
+        return nil, fmt.Errorf("failed to load spec: %w", err)
+    }
+
+    // 2) 로드한 spec -> tracepointObjects
+    var objs tracepointObjects
+    if err := spec.LoadAndAssign(&objs, nil); err != nil {
+        return nil, fmt.Errorf("failed to load and assign: %w", err)
+    }
+
+    // 3) "raw_syscalls:sys_enter" tracepoint에 attach
+    if objs.SysEnter.Type() != ebpf.TracePoint {
+        // 혹시 모를 타입 검사
+        return nil, fmt.Errorf("program is not TracePoint type: %s", objs.SysEnter.Type())
+    }
+
+    lnk, err := link.Tracepoint("raw_syscalls", "sys_enter", objs.SysEnter, nil)
+    if err != nil {
+        // attach 실패 시 자원 해제
+        objs.SysEnter.Close()
+        objs.Rb.Close()
+        return nil, fmt.Errorf("failed to attach tracepoint: %w", err)
+    }
+
+    // 4) ringbuf 맵 열기
+    rbReader, err := ringbuf.NewReader(objs.Rb)
+    if err != nil {
+        lnk.Close()
+        objs.SysEnter.Close()
+        objs.Rb.Close()
+        return nil, fmt.Errorf("ringbuf.NewReader: %w", err)
+    }
+
+    // 5) 매니저 생성
+    mgr := &TracepointManager{
+        objs:   &objs,
+        link:   lnk,
+        ring:   rbReader,
+        events: make(chan []byte, 1024),
+        quit:   make(chan struct{}),
+    }
+
+    // 별도 고루틴에서 ringbuf를 계속 읽기
+    go mgr.run()
+
+    return mgr, nil
+}
+
+// run: ringbuf -> events 채널
+func (m *TracepointManager) run() {
+    defer close(m.events)
+    for {
+        select {
+        case <-m.quit:
+            return
+        default:
+            rec, err := m.ring.Read()
+            if err != nil {
+                // EAGAIN 등 에러면 재시도
+                continue
+            }
+            m.events <- rec.RawSample
+        }
+    }
+}
+
+func (m *TracepointManager) EventsChan() <-chan []byte {
+    return m.events
+}
+
+func (m *TracepointManager) Close() error {
+    // 고루틴 종료
+    close(m.quit)
+
+    // link detach
+    if m.link != nil {
+        if err := m.link.Close(); err != nil {
+            log.Printf("failed to close link: %v", err)
+        }
+    }
+    // ringbuf 닫기
+    if m.ring != nil {
+        if err := m.ring.Close(); err != nil {
+            log.Printf("failed to close ring: %v", err)
+        }
+    }
+    // eBPF objs(프로그램, 맵) 닫기
+    if m.objs != nil {
+        if m.objs.SysEnter != nil {
+            m.objs.SysEnter.Close()
+        }
+        if m.objs.Rb != nil {
+            m.objs.Rb.Close()
+        }
+    }
+    return nil
+}
