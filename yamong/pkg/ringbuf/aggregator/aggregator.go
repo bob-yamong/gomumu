@@ -1,8 +1,11 @@
-package ringbuf
+package aggregator
 
 import (
 	"log"
 	"time"
+
+	"github.com/bob-yamong/gomumu/yamong/pkg/kafka"
+	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/model"
 )
 
 // StartAggregator: 파싱된 ringbuf 이벤트(원본: []byte)를 여러 고루틴(worker)에서 처리
@@ -25,7 +28,7 @@ func aggregatorWorker(
     ticker := time.NewTicker(interval)
     defer ticker.Stop()
 
-    batch := make([]EventT, 0, batchSize)
+    batch := make([]model.EventT, 0, batchSize)
 
     for {
         select {
@@ -35,7 +38,7 @@ func aggregatorWorker(
                 flushBatch(workerID, batch)
                 return
             }
-            evt, err := parseEvent(data)
+            evt, err := model.ParseEvent(data)
             if err != nil {
                 log.Printf("[Worker %d] parse error: %v", workerID, err)
                 continue
@@ -44,31 +47,49 @@ func aggregatorWorker(
 
             if len(batch) >= batchSize {
                 flushBatch(workerID, batch)
-                batch = make([]EventT, 0, batchSize)
+                batch = make([]model.EventT, 0, batchSize)
             }
 
         case <-ticker.C:
             // 주기적으로 flush
             if len(batch) > 0 {
                 flushBatch(workerID, batch)
-                batch = make([]EventT, 0, batchSize)
+                batch = make([]model.EventT, 0, batchSize)
             }
         }
     }
 }
 
-// flushBatch: 모인 이벤트를 한 번에 처리
-func flushBatch(workerID int, batch []EventT) {
+var kafkaProducer *kafka.KafkaProducer
+
+func InitKafkaProducer(brokers string) error {
+    p, err := kafka.NewKafkaProducer(brokers)
+    if err != nil {
+        return err
+    }
+    kafkaProducer = p
+    return nil
+}
+
+func CloseKafkaProducer() {
+    if kafkaProducer != nil {
+        kafkaProducer.Close()
+    }
+}
+
+// flushBatch에서 Kafka로 전송
+func flushBatch(workerID int, batch []model.EventT) {
     if len(batch) == 0 {
         return
     }
-    // 여기서 Kafka/DB 저장 등
-    log.Printf("[Worker %d] flush batch: %d events", workerID, len(batch))
 
-    // 예시로 첫 이벤트 일부 출력
-    first := batch[0]
-    log.Printf("[Worker %d] first pid=%d comm=%s", workerID,
-        first.Task.Pid,
-        first.Task.Comm, // 실제 문자열 변환은 bytes.TrimRight(...)
-    )
+    // Kafka 전송
+    if kafkaProducer != nil {
+        err := kafkaProducer.SendBatch(batch, "your_topic_here")
+        if err != nil {
+            log.Printf("[Worker %d] Kafka send error: %v", workerID, err)
+        }
+    }
+
+    log.Printf("[Worker %d] flush batch: %d events", workerID, len(batch))
 }

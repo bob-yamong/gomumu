@@ -9,9 +9,10 @@ import (
 	ckafka "github.com/confluentinc/confluent-kafka-go/kafka"
 
 	// ringbuf.EventT 구조체
-	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf"
+	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/model"
 )
 
+// Kafka 토픽, 파티션, acks, 재시도, 인증, 암호화 등 설정 필요
 // KafkaProducer는 Confluent Kafka Producer 래퍼 구조체
 type KafkaProducer struct {
     producer *ckafka.Producer
@@ -67,7 +68,7 @@ func (kp *KafkaProducer) Close() {
 }
 
 // SendBatch: 이벤트들을 JSON 변환 후, topic에 Produce
-func (kp *KafkaProducer) SendBatch(events []ringbuf.EventT, topic string) error {
+func (kp *KafkaProducer) SendBatch(events []model.EventT, topic string) error {
     for _, e := range events {
         // JSON 직렬화
         data, err := json.Marshal(e)
