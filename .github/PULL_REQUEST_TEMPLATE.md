@@ -24,7 +24,7 @@ Please delete options that are not relevant.
 Please check all relevant options.
 -->
 
-- [ ] I have read the [CONTRIBUTING.md](./.github/docs/CONTRIBUTING.md) document
+- [ ] I have read the [CONTRIBUTING.md](./docs/CONTRIBUTING.md) document
 - [ ] My code follows the code style of this project
 - [ ] I have performed a self-review of my own code
 - [ ] I have commented my code, particularly in hard-to-understand areas
