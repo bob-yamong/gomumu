@@ -1,1 +1,4 @@
-/pkg/eBPF/build
+*_bpfeb*
+*_bpfel*
+/yamong/pkg/eBPF/build/
+/yamong/cmd/yamong
