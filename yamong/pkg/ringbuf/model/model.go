@@ -1,4 +1,4 @@
-package ringbuf
+package model
 
 import (
 	"bytes"
@@ -54,7 +54,7 @@ type EventT struct {
 }
 
 // parseEvent: ringbuf에서 수신한 RawData([]byte)를 EventT 구조체로 변환
-func parseEvent(data []byte) (EventT, error) {
+func ParseEvent(data []byte) (EventT, error) {
     var evt EventT
 
     // 길이 검사
