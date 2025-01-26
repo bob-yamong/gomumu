@@ -24,7 +24,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/bob-yamong/gomumu/test/utils"
+	"github.com/bob-yamong/gomumu/operator/test/utils"
 )
 
 const namespace = "operator-system"

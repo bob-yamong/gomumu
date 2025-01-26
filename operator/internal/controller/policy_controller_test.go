@@ -27,7 +27,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	watchv1alpha1 "github.com/bob-yamong/gomumu/api/v1alpha1"
+	watchv1alpha1 "github.com/bob-yamong/gomumu/operator/api/v1alpha1"
 )
 
 var _ = Describe("Policy Controller", func() {

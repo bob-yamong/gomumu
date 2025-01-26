@@ -24,7 +24,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	watchv1alpha1 "github.com/bob-yamong/gomumu/api/v1alpha1"
+	watchv1alpha1 "github.com/bob-yamong/gomumu/operator/api/v1alpha1"
 )
 
 // PolicyReconciler reconciles a Policy object

@@ -35,8 +35,8 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	watchv1alpha1 "github.com/bob-yamong/gomumu/api/v1alpha1"
-	"github.com/bob-yamong/gomumu/internal/controller"
+	watchv1alpha1 "github.com/bob-yamong/gomumu/operator/api/v1alpha1"
+	"github.com/bob-yamong/gomumu/operator/internal/controller"
 	// +kubebuilder:scaffold:imports
 )
 
