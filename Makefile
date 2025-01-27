@@ -22,7 +22,12 @@ GO_BUILD_FLAGS := -v
 # IMAGE_NAME := yamong
 # IMAGE_TAG ?= latest
 
-.PHONY: all clean build # docker-build docker-push
+# 이미지 관련 변수
+IMAGE_NAME ?= yamong
+IMAGE_TAG ?= latest
+IMAGE = $(IMAGE_NAME):$(IMAGE_TAG)
+
+.PHONY: all clean build # docker-build docker-push image
 
 all: build
 
@@ -48,6 +53,12 @@ build: $(BPF_BUILD_DIR)/tracepoint.bpf.o $(GO_BUILD_DIR)/yamong
 # Docker 이미지 푸시
 # docker-push: docker-build
 #	$(DOCKER) push $(IMAGE_NAME):$(IMAGE_TAG)
+
+# 이미지 빌드
+image: build ## 도커 이미지 빌드
+	docker build -t $(IMAGE) \
+		--build-arg BPF_TARGET_ARCH=x86 \
+		-f build/Dockerfile .
 
 # 클린
 clean:
@@ -82,3 +93,4 @@ help:
 	@echo "  deps         - Install dependencies"
 	@echo "  test         - Run tests"
 	@echo "  run          - Run locally"
+	@echo "  image        - Build Docker image"
