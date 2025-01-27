@@ -25,9 +25,6 @@ spec:
             - SYS_ADMIN
             - SYS_RESOURCE
             - SYS_PTRACE
-        args:
-        - "-kafkaBrokers"
-        - "113.198.229.153:3002"
         env:
         - name: NODE_NAME
           valueFrom:
@@ -37,6 +34,8 @@ spec:
           value: "/host/sys/fs/cgroup"
         - name: PROC_BASE_PATH
           value: "/host/proc"
+        - name: KAFKA_BROKERS
+          value: "113.198.229.153:3002"
         volumeMounts:
         - name: bpf-fs
           mountPath: /sys/fs/bpf
@@ -44,6 +43,7 @@ spec:
           mountPath: /sys/kernel/debug
         - name: host-fs
           mountPath: /host
+          readOnly: true
         - name: modules-dir
           mountPath: /lib/modules
           readOnly: true

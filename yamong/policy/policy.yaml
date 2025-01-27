@@ -1,6 +1,6 @@
 api_version: v1
 containers:
-- container_name: testUbuntu
+- container_name: .*
   lsm_policies:
     file: []
     network:
