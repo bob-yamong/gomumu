@@ -20,7 +20,7 @@ import (
 )
 
 var (
-	policyFile   = flag.String("policy", "./policy/policy.yaml", "Path to policy.yaml")
+	policyFile   = flag.String("policy", "/policy/policy.yaml", "Path to policy.yaml")
 	nodeName     = flag.String("nodeName", os.Getenv("NODE_NAME"), "Kubernetes node name")
 	cgroupPath   = flag.String("cgroupPath", os.Getenv("CGROUP_PATH"), "Cgroup mount path in container")
 	procPath     = flag.String("procPath", os.Getenv("PROC_PATH"), "Proc mount path in container")
