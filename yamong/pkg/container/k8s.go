@@ -1,5 +1,4 @@
-// pkg/container_manager.go
-package pkg
+package container
 
 import (
 	"bufio"
@@ -8,32 +7,29 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-
-	// "strconv"
 	"strings"
 	"syscall"
 
 	"github.com/containerd/containerd"
 	"github.com/containerd/containerd/namespaces"
-
-	// "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
 
+// ContainerInfo: 컨테이너 정보를 저장하기 위한 구조체
 type ContainerInfo struct {
 	ID          string
 	Name        string
 	Pid         uint32
 	CgroupId    uint64
-	RawTpPolicy bool
+	RawTpPolicy bool // 정책 변경에 따른 수정 필요
 }
 
 // GetContainerInfosOnNode:
 //  1. Pod 목록(nodeName=...) 가져오기
 //  2. containerStatuses에서 "containerd://<id>" 추출
-//  3. containerd 클라이언트로 PID
-//  4. /proc/<pid>/cgroup → st_ino
+//  3. containerd 클라이언트로 PID 조회
+//  4. /proc/<pid>/cgroup → st_ino 값 추출 (cgroup inode)
 func GetContainerInfosOnNode(
 	ctx context.Context,
 	clientset *kubernetes.Clientset,
@@ -41,8 +37,10 @@ func GetContainerInfosOnNode(
 	nodeName string,
 	patterns []string,
 	cgroupBasePath string,
+	procBasePath string,
 ) ([]ContainerInfo, error) {
 
+	// 노드명으로 필터링하여 Pod 목록 조회
 	pods, err := clientset.CoreV1().Pods("").List(ctx, metav1.ListOptions{
 		FieldSelector: "spec.nodeName=" + nodeName,
 	})
@@ -52,6 +50,7 @@ func GetContainerInfosOnNode(
 
 	var results []ContainerInfo
 
+	// 각 Pod에 대해
 	for _, pod := range pods.Items {
 		podFullName := fmt.Sprintf("%s/%s", pod.Namespace, pod.Name)
 
@@ -62,12 +61,14 @@ func GetContainerInfosOnNode(
 				continue
 			}
 			containerName := cs.Name
-			// 간단히: patterns를 `podFullName:containerName` 문자열과 매칭
+
+			// patterns와 매칭 여부 확인
 			matched := matchPatterns(fmt.Sprintf("%s:%s", podFullName, containerName), patterns)
 			if !matched {
 				continue
 			}
 
+			// containerd에서 PID 가져오기
 			pid, err := getPidFromContainerd(ctx, ctrdClient, ctrID)
 			if err != nil {
 				log.Printf("getPidFromContainerd(%s) err: %v", ctrID, err)
@@ -77,12 +78,14 @@ func GetContainerInfosOnNode(
 				continue
 			}
 
-			cgIno, err := getCgroupInodeFromPid(pid, cgroupBasePath)
+			// PID → cgroup inode
+			cgIno, err := getCgroupInodeFromPid(pid, cgroupBasePath, procBasePath)
 			if err != nil {
 				log.Printf("getCgroupInodeFromPid(%d) err: %v", pid, err)
 				continue
 			}
 
+			// 결과에 추가
 			cinfo := ContainerInfo{
 				ID:          ctrID,
 				Name:        fmt.Sprintf("%s:%s", podFullName, containerName),
@@ -97,6 +100,7 @@ func GetContainerInfosOnNode(
 	return results, nil
 }
 
+// parseContainerdID: "containerd://<id>" 문자열에서 <id>만 추출
 func parseContainerdID(s string) string {
 	const prefix = "containerd://"
 	if strings.HasPrefix(s, prefix) {
@@ -105,9 +109,10 @@ func parseContainerdID(s string) string {
 	return ""
 }
 
+// matchPatterns: 문자열이 패턴 목록 중 하나라도 포함하는지 간단 확인
+// (정규식을 사용하려면 strings.Contains 대신 regexp 사용)
 func matchPatterns(str string, patterns []string) bool {
 	for _, p := range patterns {
-		// 매우 단순히 포함 여부 or 정규식 등
 		if strings.Contains(str, p) {
 			return true
 		}
@@ -115,9 +120,9 @@ func matchPatterns(str string, patterns []string) bool {
 	return false
 }
 
-// containerd에서 PID 얻기
+// getPidFromContainerd: containerd.Client로 컨테이너를 로드하여 PID를 가져옴
 func getPidFromContainerd(ctx context.Context, client *containerd.Client, ctrID string) (uint32, error) {
-	ctx = namespaces.WithNamespace(ctx, "k8s.io") // 보통 "k8s.io"
+	ctx = namespaces.WithNamespace(ctx, "k8s.io") // 보통 "k8s.io" 네임스페이스
 	container, err := client.LoadContainer(ctx, ctrID)
 	if err != nil {
 		return 0, err
@@ -137,15 +142,16 @@ func getPidFromContainerd(ctx context.Context, client *containerd.Client, ctrID 
 	return uint32(pid), nil
 }
 
-// PID → /proc/<pid>/cgroup → cgroup inode
-func getCgroupInodeFromPid(pid uint32, cgroupBase string) (uint64, error) {
-	cgPath, err := parseCgroupFile(fmt.Sprintf("/proc/%d/cgroup", pid))
+// getCgroupInodeFromPid: /proc/<pid>/cgroup → 실제 cgroup path → syscall.Stat
+func getCgroupInodeFromPid(pid uint32, cgroupBase string, procBase string) (uint64, error) {
+	cgPath, err := parseCgroupFile(fmt.Sprintf("%s/%d/cgroup", procBase, pid))
 	if err != nil {
 		return 0, err
 	}
 	if cgPath == "" {
 		return 0, fmt.Errorf("empty cgroup path")
 	}
+
 	full := filepath.Join(cgroupBase, cgPath)
 	var st syscall.Stat_t
 	if err := syscall.Stat(full, &st); err != nil {
@@ -154,12 +160,14 @@ func getCgroupInodeFromPid(pid uint32, cgroupBase string) (uint64, error) {
 	return st.Ino, nil
 }
 
+// parseCgroupFile: /proc/<pid>/cgroup 파일을 읽어 cgroup 경로 파싱
 func parseCgroupFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
+
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := sc.Text()
@@ -170,6 +178,9 @@ func parseCgroupFile(path string) (string, error) {
 		if parts[2] != "" {
 			return parts[2], nil
 		}
+	}
+	if err := sc.Err(); err != nil {
+		return "", err
 	}
 	return "", nil
 }
