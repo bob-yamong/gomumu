@@ -128,10 +128,10 @@ type eBPFObjects struct {
     FileOpen          *ebpf.Program `ebpf:"bpf_lsm_file_open"`
     PathUnlink        *ebpf.Program `ebpf:"bpf_lsm_path_unlink"`
     PathMkdir         *ebpf.Program `ebpf:"bpf_lsm_path_mkdir"`
-    PathRename        *ebpf.Program `ebpf:"bpf_lsm_path_rename"`
+    // PathRename        *ebpf.Program `ebpf:"bpf_lsm_path_rename"`
     InodeCreate       *ebpf.Program `ebpf:"bpf_lsm_inode_create"`
     SocketConnect     *ebpf.Program `ebpf:"bpf_lsm_socket_connect"`
-    SocketRecvmsg     *ebpf.Program `ebpf:"bpf_lsm_socket_recvmsg"`
+    // SocketRecvmsg     *ebpf.Program `ebpf:"bpf_lsm_socket_recvmsg"`
 }
 
 // Close method to free all resources
@@ -165,10 +165,10 @@ func (o *eBPFObjects) Close() {
         o.PathMkdir.Close()
         o.PathMkdir = nil
     }
-    if o.PathRename != nil {
-        o.PathRename.Close()
-        o.PathRename = nil
-    }
+    // if o.PathRename != nil {
+    //     o.PathRename.Close()
+    //     o.PathRename = nil
+    // }
     if o.InodeCreate != nil {
         o.InodeCreate.Close()
         o.InodeCreate = nil
@@ -177,10 +177,10 @@ func (o *eBPFObjects) Close() {
         o.SocketConnect.Close()
         o.SocketConnect = nil
     }
-    if o.SocketRecvmsg != nil {
-        o.SocketRecvmsg.Close()
-        o.SocketRecvmsg = nil
-    }
+    // if o.SocketRecvmsg != nil {
+    //     o.SocketRecvmsg.Close()
+    //     o.SocketRecvmsg = nil
+    // }
 }
 
 // ---------------------------------------------------------------------
@@ -211,7 +211,7 @@ func StartLSMEnforcement(objPath string) (*LSMEnforcement, error) {
     // 3. Insert dummy data into policy_map (example)
     //    Adjust as per your logic.
     k := PolicyKey{
-        PidNsID: 4026532667, 
+        PidNsID: 4026532657, 
         MntNsID: 4026532654,
     }
     var netPol NetworkPolicy
@@ -349,10 +349,10 @@ func loadEBPFObjects(o *eBPFObjects, path string) error {
     o.FileOpen          = coll.Programs["bpf_lsm_file_open"]
     o.PathUnlink        = coll.Programs["bpf_lsm_path_unlink"]
     o.PathMkdir         = coll.Programs["bpf_lsm_path_mkdir"]
-    o.PathRename        = coll.Programs["bpf_lsm_path_rename"]
+    // o.PathRename        = coll.Programs["bpf_lsm_path_rename"]
     o.InodeCreate       = coll.Programs["bpf_lsm_inode_create"]
     o.SocketConnect     = coll.Programs["bpf_lsm_socket_connect"]
-    o.SocketRecvmsg     = coll.Programs["bpf_lsm_socket_recvmsg"]
+    // o.SocketRecvmsg     = coll.Programs["bpf_lsm_socket_recvmsg"]
 
     return nil
 }
@@ -378,10 +378,10 @@ func attachAllLSM(o *eBPFObjects) []link.Link {
     lsmAttach(o.FileOpen, "bpf_lsm_file_open")
     lsmAttach(o.PathUnlink, "bpf_lsm_path_unlink")
     lsmAttach(o.PathMkdir, "bpf_lsm_path_mkdir")
-    lsmAttach(o.PathRename, "bpf_lsm_path_rename")
+    // lsmAttach(o.PathRename, "bpf_lsm_path_rename")
     lsmAttach(o.InodeCreate, "bpf_lsm_inode_create")
     lsmAttach(o.SocketConnect, "bpf_lsm_socket_connect")
-    lsmAttach(o.SocketRecvmsg, "bpf_lsm_socket_recvmsg")
+    // lsmAttach(o.SocketRecvmsg, "bpf_lsm_socket_recvmsg")
     return links
 }
 
