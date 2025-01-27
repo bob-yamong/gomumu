@@ -9,9 +9,14 @@ import (
 	"unsafe"
 
 	"github.com/cilium/ebpf"
+	link "github.com/cilium/ebpf/link"
 	ringbuf "github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
 )
+
+// ---------------------------------------------------------------------
+// Constants and struct definitions
+// ---------------------------------------------------------------------
 
 const (
     MAX_PATH_LENGTH          = 256
@@ -20,11 +25,13 @@ const (
     TASK_COMM_LEN            = 16
 )
 
+// PolicyKey represents the map key (pid/mnt namespace).
 type PolicyKey struct {
     PidNsID uint32
     MntNsID uint32
 }
 
+// Bitmask flags, must match those in lsm_map.h
 const (
     // Generic
     POLICY_AUDIT      = 1 << 27
@@ -51,28 +58,33 @@ const (
     POLICY_PROC_SETUID = 1 << 14
 )
 
+// NetworkPolicy matches `struct network_policy` in lsm_map.h
 type NetworkPolicy struct {
     IP         uint32
     SubnetMask uint32
     Port       uint16
     Protocol   uint8
-    _          [1]byte // explicit padding for 4-byte alignment
-    UID        [MAX_UID_LIST]int32
-    Flags      uint32
+    // Explicit 1-byte pad to align the next field to 4 bytes
+    _   [1]byte
+    UID  [MAX_UID_LIST]int32
+    Flags uint32
 }
 
+// ProcessPolicy matches `struct process_policy`
 type ProcessPolicy struct {
     Comm  [TASK_COMM_LEN]byte
     UID   [MAX_UID_LIST]int32
     Flags uint32
 }
 
+// FilePolicy matches `struct file_policy`
 type FilePolicy struct {
     Path  [MAX_PATH_LENGTH]byte
     UID   [MAX_UID_LIST]int32
     Flags uint32
 }
 
+// PolicyValue matches `struct policy_value`
 type PolicyValue struct {
     NumFilePolicies    uint32
     NumNetworkPolicies uint32
@@ -84,7 +96,8 @@ type PolicyValue struct {
 
     Source [MAX_PATH_LENGTH]byte
 }
-// The event struct in Go, matching your 'event' definition.
+
+// Event matches `struct event` in your eBPF code
 type bufsK struct {
     Path   [256]byte
     Source [256]byte
@@ -102,35 +115,39 @@ type Event struct {
     CgroupID uint64
     EventID  int32
     Retval   int64
-    Comm     [16]byte
+    Comm     [TASK_COMM_LEN]byte
     Data     bufsK
 }
 
-// eBPFObjects will hold references to the eBPF maps/programs after
-// loading enforcement.o.
+// eBPFObjects holds references to maps and LSM programs from enforcement.o.
 type eBPFObjects struct {
+    // BPF Maps
     PolicyMap *ebpf.Map `ebpf:"policy_map"`
     Events    *ebpf.Map `ebpf:"events"`
 
-    // LSM Sections
+    // BPF LSM programs (named for their ELF section)
     BprmCheckSecurity *ebpf.Program `ebpf:"bpf_lsm_bprm_check_security"`
     TaskFixSetuid     *ebpf.Program `ebpf:"bpf_lsm_task_fix_setuid"`
-    FileOpen        *ebpf.Program `ebpf:"bpf_lsm_file_open"`
-    PathUnlink      *ebpf.Program `ebpf:"bpf_lsm_path_unlink"`
-    PathMkdir       *ebpf.Program `ebpf:"bpf_lsm_path_mkdir"`
-    PathRename      *ebpf.Program `ebpf:"bpf_lsm_path_rename"`
-    InodeCreate     *ebpf.Program `ebpf:"bpf_lsm_inode_create"`
-    SocketConnect   *ebpf.Program `ebpf:"bpf_lsm_socket_connect"`
-    SocketRecvmsg   *ebpf.Program `ebpf:"bpf_lsm_socket_recvmsg"`
+    FileOpen          *ebpf.Program `ebpf:"bpf_lsm_file_open"`
+    PathUnlink        *ebpf.Program `ebpf:"bpf_lsm_path_unlink"`
+    PathMkdir         *ebpf.Program `ebpf:"bpf_lsm_path_mkdir"`
+    PathRename        *ebpf.Program `ebpf:"bpf_lsm_path_rename"`
+    InodeCreate       *ebpf.Program `ebpf:"bpf_lsm_inode_create"`
+    SocketConnect     *ebpf.Program `ebpf:"bpf_lsm_socket_connect"`
+    SocketRecvmsg     *ebpf.Program `ebpf:"bpf_lsm_socket_recvmsg"`
 }
 
+// ---------------------------------------------------------------------
+// main function
+// ---------------------------------------------------------------------
+
 func main() {
-    // 1. Increase rlimit to allow loading eBPF programs/maps.
+    // 1. Allow our process to lock enough memory for eBPF maps/programs.
     if err := rlimit.RemoveMemlock(); err != nil {
         log.Fatalf("failed to remove memlock limit: %v", err)
     }
 
-    // 2. Load the compiled eBPF object
+    // 2. Load eBPF object from enforcement.o
     obj := eBPFObjects{}
     if err := loadEBPFObjects(&obj, "bpf/enforcement.o"); err != nil {
         log.Fatalf("loading objects: %v", err)
@@ -138,25 +155,37 @@ func main() {
     defer obj.Close()
 
     // 3. Insert dummy data into policy_map
-    k := PolicyKey{PidNsID: 1234, MntNsID: 5678}
-    v := PolicyValue{
-        NumFilePolicies:    1,
-        NumNetworkPolicies: 2,
-        NumProcessPolicies: 3,
+    k := PolicyKey{
+        PidNsID: 4026532667,
+        MntNsID: 4026532654,
     }
+
+    var netPol NetworkPolicy
+
+    netPol.IP = 0x01010101 // 1.1.1.1 in big or little end, depending on usage
+    netPol.Port = 0        // explicitly set, though it's default zero
+    netPol.Protocol = 0    // also zero
+    netPol.Flags = POLICY_NET_CONNECT | POLICY_NET_DST
+
+    var v PolicyValue
+    v.NumFilePolicies = 0
+    v.NumNetworkPolicies = 1
+    v.NumProcessPolicies = 0
+    v.NetworkPolicies[0] = netPol
+
     if err := obj.PolicyMap.Put(k, v); err != nil {
         log.Fatalf("failed to insert into policy_map: %v", err)
     }
-    log.Printf("Inserted dummy policy into policy_map for key=%+v", k)
+    log.Printf("Inserted dummy network policy for key=%+v", k)
 
-    // 4. Set up ring buffer to read 'events'
+    // 4. Open a ring buffer reader on the 'events' map
     rd, err := ringbuf.NewReader(obj.Events)
     if err != nil {
         log.Fatalf("failed to open ring buffer: %v", err)
     }
     defer rd.Close()
 
-    // 5. Read events in separate goroutine
+    // 5. Read events in a separate goroutine
     stop := make(chan struct{})
     go func() {
         defer close(stop)
@@ -171,18 +200,12 @@ func main() {
                 continue
             }
 
-            // Parse the raw record into our 'Event' struct
             if len(record) < int(unsafe.Sizeof(Event{})) {
                 log.Printf("short read: %d bytes", len(record))
                 continue
             }
 
             var e Event
-            // A simple way: copy memory from the record into &e
-            // Make sure your endianness is correct.
-            // Typically, you'll do something like:
-            //    binary.Read(buf, binary.LittleEndian, &e)
-            // but for speed we can do an unsafe copy:
             copyToEvent(record, &e)
 
             // Print some interesting fields
@@ -192,40 +215,34 @@ func main() {
                 e.EventID,
                 e.Retval,
             )
-            // Optionally, show `e.Data`, e.Pid, e.Uid, etc.
         }
     }()
 
-    // 6. (Optional) If you have LSM programs, attach them:
-    //    For example, if you had a BPF LSM hook named "bpf_lsm_bprm_check_security":
-    // 
-    //    link, err := link.AttachLSM(link.LSMOptions{
-    //       Program: obj.BprmCheckSecurity,
-    //       // ...
-    //    })
-    //    if err != nil {
-    //       log.Fatalf("failed to attach LSM: %v", err)
-    //    }
-    //    defer link.Close()
-    //
-    // Note: Requires a kernel >= 5.7 with BPF LSM support.
+    // 6. Attach LSM programs
+    // Requires "github.com/cilium/ebpf/link" and kernel >= 5.7
+    attachedLinks := attachAllLSM(&obj)
+    defer func() {
+        for _, lk := range attachedLinks {
+            lk.Close()
+        }
+    }()
 
-    // Wait for SIGINT or SIGTERM
+    // 7. Wait for SIGINT or SIGTERM (Ctrl+C) to exit
     sig := make(chan os.Signal, 1)
     signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
     <-sig
+    log.Println("Received signal, shutting down...")
 
-    // Close ring buffer to stop the reading goroutine
+    // Stop reading from the ring buffer
     rd.Close()
-
-    // Wait for the goroutine to exit
     <-stop
-
-    log.Println("Exiting...")
 }
 
-// loadEBPFObjects loads all eBPF programs/maps in the specified .o file
-// into the kernel and populates the provided 'obj' struct.
+// ---------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------
+
+// loadEBPFObjects loads the eBPF programs/maps from the given .o file.
 func loadEBPFObjects(obj *eBPFObjects, path string) error {
     spec, err := ebpf.LoadCollectionSpec(path)
     if err != nil {
@@ -237,14 +254,7 @@ func loadEBPFObjects(obj *eBPFObjects, path string) error {
         return fmt.Errorf("NewCollection: %w", err)
     }
 
-    // Now coll contains all Programs and Maps. Let's assign them
-    // to obj.* based on the ELF map/program sections named "policy_map"
-    // and "events". 
-    // 
-    // Alternatively, you can use the helper: spec.LoadAndAssign(obj, nil)
-    // if you've tagged the fields with `ebpf:"<map_name>"`, etc.
-
-    // Example of manual assignment:
+    // Manually assign maps
     pm, ok := coll.Maps["policy_map"]
     if !ok {
         return fmt.Errorf("map 'policy_map' not found")
@@ -257,7 +267,49 @@ func loadEBPFObjects(obj *eBPFObjects, path string) error {
     }
     obj.Events = ev
 
+    // Manually assign LSM programs (optional if you prefer spec.LoadAndAssign)
+    obj.BprmCheckSecurity = coll.Programs["bpf_lsm_bprm_check_security"]
+    obj.TaskFixSetuid     = coll.Programs["bpf_lsm_task_fix_setuid"]
+    obj.FileOpen          = coll.Programs["bpf_lsm_file_open"]
+    obj.PathUnlink        = coll.Programs["bpf_lsm_path_unlink"]
+    obj.PathMkdir         = coll.Programs["bpf_lsm_path_mkdir"]
+    obj.PathRename        = coll.Programs["bpf_lsm_path_rename"]
+    obj.InodeCreate       = coll.Programs["bpf_lsm_inode_create"]
+    obj.SocketConnect     = coll.Programs["bpf_lsm_socket_connect"]
+    obj.SocketRecvmsg     = coll.Programs["bpf_lsm_socket_recvmsg"]
+
     return nil
+}
+
+// attachAllLSM attaches all non-nil LSM BPF programs in obj.
+func attachAllLSM(obj *eBPFObjects) []link.Link {
+    var links []link.Link
+
+    lsmAttach := func(prog *ebpf.Program, name string) {
+        if prog == nil {
+            return
+        }
+        lk, err := link.AttachLSM(link.LSMOptions{Program: prog})
+        if err != nil {
+            log.Printf("Failed to attach LSM program %s: %v", name, err)
+            return
+        }
+        log.Printf("Attached LSM program: %s", name)
+        links = append(links, lk)
+    }
+
+    // Attach each LSM program if present
+    lsmAttach(obj.BprmCheckSecurity, "bpf_lsm_bprm_check_security")
+    lsmAttach(obj.TaskFixSetuid, "bpf_lsm_task_fix_setuid")
+    lsmAttach(obj.FileOpen, "bpf_lsm_file_open")
+    lsmAttach(obj.PathUnlink, "bpf_lsm_path_unlink")
+    lsmAttach(obj.PathMkdir, "bpf_lsm_path_mkdir")
+    lsmAttach(obj.PathRename, "bpf_lsm_path_rename")
+    lsmAttach(obj.InodeCreate, "bpf_lsm_inode_create")
+    lsmAttach(obj.SocketConnect, "bpf_lsm_socket_connect")
+    lsmAttach(obj.SocketRecvmsg, "bpf_lsm_socket_recvmsg")
+
+    return links
 }
 
 // copyToEvent copies raw bytes into our 'Event' struct.
@@ -270,7 +322,7 @@ func copyToEvent(record []byte, e *Event) {
     )
 }
 
-// bytesToString converts a null-terminated byte array to Go string.
+// bytesToString converts a null-terminated byte array to a Go string.
 func bytesToString(b []byte) string {
     n := 0
     for n < len(b) && b[n] != 0 {

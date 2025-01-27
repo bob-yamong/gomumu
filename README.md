@@ -3,8 +3,8 @@
 ## Prequisite
 
 ```sh
-bash lsm-config.sh
-bash install-dependencies.sh
+bash ./scripts/lsm-config.sh
+bash ./scripts/install-dependencies.sh
 ```
 
 ## Directory Struct
