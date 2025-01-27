@@ -12,8 +12,8 @@ WORKDIR /app
 COPY bin/yamong /app/
 
 # policy 디렉토리 생성 및 policy.yaml 복사
-RUN mkdir -p /policy
-COPY yamong/policy/policy.yaml /policy/
+RUN mkdir -p /app/policy
+COPY yamong/policy/policy.yaml /app/policy/
 
 # 실행 명령
 ENTRYPOINT ["/app/yamong"] 
