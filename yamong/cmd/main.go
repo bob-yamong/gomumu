@@ -6,51 +6,56 @@ import (
 	"os/signal"
 	"syscall"
 
+	// Change if your actual module path differs:
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
 	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
 )
 
 func main() {
-    // Kafka 프로듀서 초기화 (예: localhost:9092)
-    err := aggregator.InitKafkaProducer("113.198.229.153:3001")
-    if err != nil {
-        log.Fatalf("Failed to init Kafka producer: %v", err)
-    }
-    defer aggregator.CloseKafkaProducer()
+	// 1. Initialize Kafka producer
+	err := aggregator.InitKafkaProducer("113.198.229.153:3001")
+	if err != nil {
+		log.Fatalf("Failed to init Kafka producer: %v", err)
+	}
+	defer aggregator.CloseKafkaProducer()
 
-    // BPF 프로그램 로드 & attach
-    mgr, err := eBPF.NewTracepointManager("../pkg/eBPF/build/tracepoint.bpf.o")
-    if err != nil {
-        log.Fatalf("Failed to create TracepointManager: %v", err)
-    }
-    defer mgr.Close()
+	// 2. Create and start the tracepoint manager
+	mgr, err := eBPF.NewTracepointManager("../pkg/eBPF/build/tracepoint.bpf.o")
+	if err != nil {
+		log.Fatalf("Failed to create TracepointManager: %v", err)
+	}
+	defer mgr.Close()
 
-    // syscall_map 초기화
-    //    - TracepointManager 내부에 objs.SyscallMap이 있다고 가정
-    //    - (아래는 mgr.Objs() Getter나 직접 mgr.objs.SyscallMap 접근 등 프로젝트 구조에 맞게 수정)
-    if mgr.Objs().SyscallMap != nil {
-        if err := syscalls.PopulateSyscallMap(mgr.Objs().SyscallMap); err != nil {
-            log.Fatalf("Failed to populate syscall map: %v", err)
-        }
-        log.Println("Populated syscall_map with known syscalls.")
-    } else {
-        log.Println("Warning: SyscallMap is nil, skipping population.")
-    }
+	// 3. Populate the syscall map (if present)
+	if mgr.Objs().SyscallMap != nil {
+		if err := syscalls.PopulateSyscallMap(mgr.Objs().SyscallMap); err != nil {
+			log.Fatalf("Failed to populate syscall map: %v", err)
+		}
+		log.Println("Populated syscall_map with known syscalls.")
+	} else {
+		log.Println("Warning: SyscallMap is nil, skipping population.")
+	}
 
-    // aggregator 시작
-    eventsChan := mgr.EventsChan() // <-chan []byte
-    aggregator.StartAggregator(eventsChan, 2) 
-    // "2" → worker 고루틴 개수 예시 (또는 원하는 숫자)
+	// 4. Start aggregator for tracepoint events
+	eventsChan := mgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
+	aggregator.StartAggregator(eventsChan, 2) // "2" as an example worker count
 
-    // 시그널 채널 생성
-    sigChan := make(chan os.Signal, 1)
-    signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	// 5. Start your LSM enforcement eBPF loader
+	lsm, err := eBPF.StartLSMEnforcement("../pkg/eBPF/build/enforcement.bpf.o")
+	if err != nil {
+		log.Fatalf("Failed to start LSM enforcement: %v", err)
+	}
+	defer lsm.Close()
 
-    // 여기서 시그널을 기다리며 대기
-    log.Println("Waiting for Ctrl+C or SIGTERM...")
+	// 6. Wait for Ctrl+C or SIGTERM
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-    <-sigChan // 시그널 수신 → 빠져나옴
+	log.Println("Waiting for Ctrl+C or SIGTERM...")
+	<-sigChan
 
-    log.Println("Shutting down gracefully...")
+	// 7. Graceful shutdown
+	log.Println("Shutting down gracefully...")
+	// Defer statements will close aggregator, tracepoint manager, LSM, etc.
 }
