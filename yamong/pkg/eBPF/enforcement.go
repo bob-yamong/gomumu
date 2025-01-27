@@ -20,8 +20,8 @@ import (
 
 const (
     MAX_PATH_LENGTH            = 256
-    MAX_UID_LIST               = 30
-    MAX_POLICIES_PER_CONTAINER = 64
+    MAX_UID_LIST               = 10
+    MAX_POLICIES_PER_CONTAINER = 10
     TASK_COMM_LEN              = 16
 )
 

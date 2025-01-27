@@ -17,7 +17,7 @@ gomumu
 └── yamong
     ├── bpf
     │   ├── enforcement.bpf.c
-    │   ├── lsm_map.h
+    │   ├── lsm_bpf.h
     │   ├── lsm_policy.h
     │   ├── Makefile
     │   ├── map.h
