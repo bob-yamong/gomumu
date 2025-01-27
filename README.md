@@ -1,5 +1,12 @@
 # Poject Gomumu
 
+## Prequisite
+
+```sh
+bash lsm-config.sh
+bash install-dependencies.sh
+```
+
 ## Directory Struct
 
 ```sh
