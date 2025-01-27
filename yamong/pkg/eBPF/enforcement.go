@@ -30,10 +30,31 @@ type PolicyKey struct {
     MntNsID uint32
 }
 
-// Bitmask flags, must match those in your C code
+// Bitmask flags
 const (
-    // ...
-    // (omitted for brevity—same as your existing definitions)
+    // Generic
+    POLICY_AUDIT     = 1 << 27
+    POLICY_RECURSIVE = 1 << 28
+
+    // File flags
+    POLICY_FILE_READ   = 1 << 0
+    POLICY_FILE_WRITE  = 1 << 1
+    POLICY_FILE_EXEC   = 1 << 2
+    POLICY_FILE_APPEND = 1 << 3
+    POLICY_FILE_RENAME = 1 << 4
+    POLICY_FILE_DELETE = 1 << 5
+    POLICY_FILE_CREATE = 1 << 6
+
+    // Network
+    POLICY_NET_CONNECT = 1 << 7
+    POLICY_NET_SRC     = 1 << 8
+    POLICY_NET_DST     = 1 << 9
+
+    // Process
+    POLICY_PROC_FORK   = 1 << 11
+    POLICY_PROC_EXEC   = 1 << 12
+    POLICY_PROC_KILL   = 1 << 13
+    POLICY_PROC_SETUID = 1 << 14
 )
 
 // NetworkPolicy matches struct network_policy in your BPF C code
@@ -47,14 +68,31 @@ type NetworkPolicy struct {
     Flags      uint32
 }
 
-// (ProcessPolicy, FilePolicy, etc... omitted for brevity)
+// ProcessPolicy ...
+type ProcessPolicy struct {
+    Comm  [TASK_COMM_LEN]byte
+    UID   [MAX_UID_LIST]int32
+    Flags uint32
+}
+
+// FilePolicy ...
+type FilePolicy struct {
+    Path  [MAX_PATH_LENGTH]byte
+    UID   [MAX_UID_LIST]int32
+    Flags uint32
+}
 
 // PolicyValue matches struct policy_value
 type PolicyValue struct {
     NumFilePolicies    uint32
     NumNetworkPolicies uint32
     NumProcessPolicies uint32
-    // ... plus arrays of FilePolicies, NetworkPolicies, etc.
+    
+    FilePolicies    [MAX_POLICIES_PER_CONTAINER]FilePolicy
+    NetworkPolicies [MAX_POLICIES_PER_CONTAINER]NetworkPolicy
+    ProcessPolicies [MAX_POLICIES_PER_CONTAINER]ProcessPolicy
+
+    Source [MAX_PATH_LENGTH]byte
 }
 
 // The event struct, must match your kernel struct event
@@ -84,9 +122,16 @@ type eBPFObjects struct {
     PolicyMap *ebpf.Map `ebpf:"policy_map"`
     Events    *ebpf.Map `ebpf:"events"`
 
-    // If you have LSM programs:
+    // LSM Programs
     BprmCheckSecurity *ebpf.Program `ebpf:"bpf_lsm_bprm_check_security"`
-    // ...
+    TaskFixSetuid     *ebpf.Program `ebpf:"bpf_lsm_task_fix_setuid"`
+    FileOpen          *ebpf.Program `ebpf:"bpf_lsm_file_open"`
+    PathUnlink        *ebpf.Program `ebpf:"bpf_lsm_path_unlink"`
+    PathMkdir         *ebpf.Program `ebpf:"bpf_lsm_path_mkdir"`
+    PathRename        *ebpf.Program `ebpf:"bpf_lsm_path_rename"`
+    InodeCreate       *ebpf.Program `ebpf:"bpf_lsm_inode_create"`
+    SocketConnect     *ebpf.Program `ebpf:"bpf_lsm_socket_connect"`
+    SocketRecvmsg     *ebpf.Program `ebpf:"bpf_lsm_socket_recvmsg"`
 }
 
 // Close method to free all resources
@@ -99,11 +144,43 @@ func (o *eBPFObjects) Close() {
         o.Events.Close()
         o.Events = nil
     }
+
     if o.BprmCheckSecurity != nil {
         o.BprmCheckSecurity.Close()
         o.BprmCheckSecurity = nil
     }
-    // ... close any other programs as needed
+    if o.TaskFixSetuid != nil {
+        o.TaskFixSetuid.Close()
+        o.TaskFixSetuid = nil
+    }
+    if o.FileOpen != nil {
+        o.FileOpen.Close()
+        o.FileOpen = nil
+    }
+    if o.PathUnlink != nil {
+        o.PathUnlink.Close()
+        o.PathUnlink = nil
+    }
+    if o.PathMkdir != nil {
+        o.PathMkdir.Close()
+        o.PathMkdir = nil
+    }
+    if o.PathRename != nil {
+        o.PathRename.Close()
+        o.PathRename = nil
+    }
+    if o.InodeCreate != nil {
+        o.InodeCreate.Close()
+        o.InodeCreate = nil
+    }
+    if o.SocketConnect != nil {
+        o.SocketConnect.Close()
+        o.SocketConnect = nil
+    }
+    if o.SocketRecvmsg != nil {
+        o.SocketRecvmsg.Close()
+        o.SocketRecvmsg = nil
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -133,16 +210,22 @@ func StartLSMEnforcement(objPath string) (*LSMEnforcement, error) {
 
     // 3. Insert dummy data into policy_map (example)
     //    Adjust as per your logic.
-    k := PolicyKey{PidNsID: 4026532667, MntNsID: 4026532654}
-    val := PolicyValue{
-        NumFilePolicies:    0,
-        NumNetworkPolicies: 1,
-        NumProcessPolicies: 0,
-        // add your policy arrays...
+    k := PolicyKey{
+        PidNsID: 4026532667, 
+        MntNsID: 4026532654,
     }
+    var netPol NetworkPolicy
+    netPol.IP = 0x01010101 // 1.1.1.1
+    netPol.Flags = POLICY_NET_CONNECT | POLICY_NET_DST
+
+    var policyVal PolicyValue
+    policyVal.NumFilePolicies = 0
+    policyVal.NumNetworkPolicies = 1
+    policyVal.NumProcessPolicies = 0
+    policyVal.NetworkPolicies[0] = netPol
 
     // Put an example network policy if needed
-    if err := eobjs.PolicyMap.Put(k, val); err != nil {
+    if err := eobjs.PolicyMap.Put(k, policyVal); err != nil {
         eobjs.Close()
         return nil, fmt.Errorf("failed to put policy: %v", err)
     }
@@ -260,9 +343,16 @@ func loadEBPFObjects(o *eBPFObjects, path string) error {
     }
     o.Events = ev
 
-    // Assign your LSM programs
+    
     o.BprmCheckSecurity = coll.Programs["bpf_lsm_bprm_check_security"]
-    // etc.
+    o.TaskFixSetuid     = coll.Programs["bpf_lsm_task_fix_setuid"]
+    o.FileOpen          = coll.Programs["bpf_lsm_file_open"]
+    o.PathUnlink        = coll.Programs["bpf_lsm_path_unlink"]
+    o.PathMkdir         = coll.Programs["bpf_lsm_path_mkdir"]
+    o.PathRename        = coll.Programs["bpf_lsm_path_rename"]
+    o.InodeCreate       = coll.Programs["bpf_lsm_inode_create"]
+    o.SocketConnect     = coll.Programs["bpf_lsm_socket_connect"]
+    o.SocketRecvmsg     = coll.Programs["bpf_lsm_socket_recvmsg"]
 
     return nil
 }
@@ -284,7 +374,14 @@ func attachAllLSM(o *eBPFObjects) []link.Link {
     }
 
     lsmAttach(o.BprmCheckSecurity, "bpf_lsm_bprm_check_security")
-    // ... attach others if needed
+    lsmAttach(o.TaskFixSetuid, "bpf_lsm_task_fix_setuid")
+    lsmAttach(o.FileOpen, "bpf_lsm_file_open")
+    lsmAttach(o.PathUnlink, "bpf_lsm_path_unlink")
+    lsmAttach(o.PathMkdir, "bpf_lsm_path_mkdir")
+    lsmAttach(o.PathRename, "bpf_lsm_path_rename")
+    lsmAttach(o.InodeCreate, "bpf_lsm_inode_create")
+    lsmAttach(o.SocketConnect, "bpf_lsm_socket_connect")
+    lsmAttach(o.SocketRecvmsg, "bpf_lsm_socket_recvmsg")
     return links
 }
 
