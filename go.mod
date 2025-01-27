@@ -6,6 +6,7 @@ require (
 	github.com/cilium/ebpf v0.17.1
 	github.com/confluentinc/confluent-kafka-go v1.9.2
 	github.com/containerd/containerd v1.7.25
+	github.com/fsnotify/fsnotify v1.8.0
 	gopkg.in/yaml.v3 v3.0.1
 	k8s.io/apimachinery v0.32.1
 	k8s.io/client-go v0.32.1

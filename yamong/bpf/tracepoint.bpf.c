@@ -11,6 +11,22 @@ char LICENSE[] SEC("license") = "GPL";
 // should monitor syscalls 함수를 넣어서 기존 tp처럼 특정 시스템콜만 모니터링 가능
 __u64 count = 0;
 
+// 필터링
+static __always_inline int should_monitor(__u32 ppid, __u64 cg_id)
+{
+    // container_pids 맵에 ppid 있으면 모니터
+    __u32 *val_pid = bpf_map_lookup_elem(&container_pids, &ppid);
+    if (val_pid) {
+        return 1;
+    }
+    // container_cgroup_id 맵에 cg_id 있으면 모니터
+    __u64 *val_cg = bpf_map_lookup_elem(&container_cgroup_id, &cg_id);
+    if (val_cg) {
+        return 1;
+    }
+    return 0;
+}
+
 static __always_inline struct current_task get_task_struct(__s32 syscall_nr) {
     struct current_task ct = {0};
 
@@ -55,6 +71,10 @@ SEC("tracepoint/raw_syscalls/sys_enter")
 int sys_enter(struct trace_event_raw_sys_enter *ctx) {
     struct current_task ct = get_task_struct(BPF_CORE_READ(ctx, id));
     // bpf_printk("syscall: %d\n", ct.syscall_nr);
+
+    if (!should_monitor(ct.pid, ct.cgroup_id)) {
+        return 0;
+    }
     
     // syscall map에서 이름을 확인
     char *syscall_name = bpf_map_lookup_elem(&syscall_map, &ct.syscall_nr);
