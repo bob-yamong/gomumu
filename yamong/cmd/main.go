@@ -5,6 +5,10 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+    "context"
+
+    "k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
@@ -12,6 +16,28 @@ import (
 )
 
 func main() {
+
+    // 클라이언트 설정
+	config, err := rest.InClusterConfig()
+	if err != nil {
+		panic(err)
+	}
+    dynClient, err := dynamic.NewForConfig(config)
+	if err != nil {
+		panic(err)
+	}
+    // 노드 이름 가져오기
+	nodeName := os.Getenv("NODE_NAME")
+    // Lister 생성 및 글로벌 설정
+	lister := poddetail.NewPodDetailLister(dynClient, nodeName)
+	poddetail.SetGlobalLister(lister)
+
+    // Lister 시작
+	if err := lister.Start(context.Background()); err != nil {
+		panic(err)
+	}
+	defer lister.Stop()
+
     // Kafka 프로듀서 초기화 (예: localhost:9092)
     err := aggregator.InitKafkaProducer("113.198.229.153:3001")
     if err != nil {
