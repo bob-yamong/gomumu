@@ -49,6 +49,9 @@ func main() {
     }
     defer policyLister.Stop()
 
+    // Policy Matching 초기화
+    policy.InitPolicyMatching(nodeName)
+
     // Kafka 프로듀서 초기화 (예: localhost:9092)
     err = aggregator.InitKafkaProducer("113.198.229.153:3001")
     if err != nil {
