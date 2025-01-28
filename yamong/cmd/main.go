@@ -13,6 +13,8 @@ import (
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
 	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
+	"github.com/bob-yamong/gomumu/yamong/pkg/poddetail"
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
 func main() {
@@ -28,15 +30,24 @@ func main() {
 	}
     // 노드 이름 가져오기
 	nodeName := os.Getenv("NODE_NAME")
-    // Lister 생성 및 글로벌 설정
+    // Poddetail Lister 생성 및 글로벌 설정
 	lister := poddetail.NewPodDetailLister(dynClient, nodeName)
 	poddetail.SetGlobalLister(lister)
 
-    // Lister 시작
+    // Policy Lister 생성 및 글로벌 설정
+    policyLister := policy.NewPolicyLister(dynClient)
+    policy.SetGlobalPolicyLister(policyLister)
+
+    // Lister들 시작(poddetail)
 	if err := lister.Start(context.Background()); err != nil {
 		panic(err)
 	}
 	defer lister.Stop()
+	// plicy lister 시작
+    if err := policyLister.Start(context.Background()); err != nil {
+        panic(err)
+    }
+    defer policyLister.Stop()
 
     // Kafka 프로듀서 초기화 (예: localhost:9092)
     err := aggregator.InitKafkaProducer("113.198.229.153:3001")
