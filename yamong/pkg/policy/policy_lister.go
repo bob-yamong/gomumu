@@ -12,7 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 
-	"github.com/yamong/test/common"
+	"github.com/bob-yamong/gomumu/yamong/common"
 )
 
 type PolicyLister struct {
