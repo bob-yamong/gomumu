@@ -13,7 +13,7 @@ import (
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
 	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
-	"github.com/bob-yamong/gomumu/yamong/pkg/poddetail"
+	"github.com/bob-yamong/gomumu/yamong/pkg/container"
 	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
@@ -31,18 +31,18 @@ func main() {
     // 노드 이름 가져오기
 	nodeName := os.Getenv("NODE_NAME")
     // Poddetail Lister 생성 및 글로벌 설정
-	lister := poddetail.NewPodDetailLister(dynClient, nodeName)
-	poddetail.SetGlobalLister(lister)
+	containerLister := container.NewPodDetailLister(dynClient, nodeName)
+	container.SetGlobalLister(containerLister)
 
     // Policy Lister 생성 및 글로벌 설정
     policyLister := policy.NewPolicyLister(dynClient)
     policy.SetGlobalPolicyLister(policyLister)
 
     // Lister들 시작(poddetail)
-	if err := lister.Start(context.Background()); err != nil {
+	if err := containerLister.Start(context.Background()); err != nil {
 		panic(err)
 	}
-	defer lister.Stop()
+	defer containerLister.Stop()
 	// plicy lister 시작
     if err := policyLister.Start(context.Background()); err != nil {
         panic(err)
@@ -50,7 +50,7 @@ func main() {
     defer policyLister.Stop()
 
     // Kafka 프로듀서 초기화 (예: localhost:9092)
-    err := aggregator.InitKafkaProducer("113.198.229.153:3001")
+    err = aggregator.InitKafkaProducer("113.198.229.153:3001")
     if err != nil {
         log.Fatalf("Failed to init Kafka producer: %v", err)
     }

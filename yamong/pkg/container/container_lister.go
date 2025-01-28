@@ -12,7 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 
-	"github.com/yamong/test/common"
+	"github.com/bob-yamong/gomumu/yamong/common"
 )
 
 type PodDetailLister struct {
@@ -29,7 +29,7 @@ func NewPodDetailLister(dynClient dynamic.Interface, nodeName string) *PodDetail
 		Resource: "poddetails",
 	}
 
-	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(dynClient, 0, "default", nil)
+	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(dynClient, 0, "", nil)
 	informer := factory.ForResource(gvr).Informer()
 	lister := dynamiclister.New(informer.GetIndexer(), gvr)
 
