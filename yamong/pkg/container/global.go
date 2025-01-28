@@ -18,9 +18,3 @@ func SetGlobalLister(lister *PodDetailLister) {
 		globalLister = lister
 	})
 }
-func GetGlobalInformer() cache.SharedIndexInformer {
-    if globalLister == nil {
-        return nil
-    }
-    return globalLister.Informer()
-}

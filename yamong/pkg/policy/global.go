@@ -6,7 +6,7 @@ import (
 
 var (
 	globalPolicyLister *PolicyLister
-	once              sync.Once
+	once               sync.Once
 )
 
 func GetGlobalPolicyLister() *PolicyLister {
@@ -17,11 +17,4 @@ func SetGlobalPolicyLister(lister *PolicyLister) {
 	once.Do(func() {
 		globalPolicyLister = lister
 	})
-}
-
-func GetGlobalInformer() cache.SharedIndexInformer {
-    if globalLister == nil {
-        return nil
-    }
-    return globalLister.Informer()
 }
