@@ -150,3 +150,7 @@ func (l *PodDetailLister) GetPodDetailByPodNameAndNamespaceAndLabel(podName, nam
 	}
 	return results, nil
 }
+
+func (l *PodDetailLister) Informer() cache.SharedIndexInformer {
+    return l.informer
+}

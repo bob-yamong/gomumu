@@ -18,3 +18,10 @@ func SetGlobalPolicyLister(lister *PolicyLister) {
 		globalPolicyLister = lister
 	})
 }
+
+func GetGlobalInformer() cache.SharedIndexInformer {
+    if globalLister == nil {
+        return nil
+    }
+    return globalLister.Informer()
+}

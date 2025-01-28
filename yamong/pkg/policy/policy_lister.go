@@ -16,33 +16,37 @@ import (
 )
 
 type PolicyLister struct {
-	lister dynamiclister.Lister
-	stopCh chan struct{}
+    lister    dynamiclister.Lister
+    informer  cache.SharedIndexInformer // ← 추가
+    stopCh    chan struct{}
 }
 
 func NewPolicyLister(dynClient dynamic.Interface) *PolicyLister {
-	gvr := schema.GroupVersionResource{
-		Group:    "watch.yamong.com",
-		Version:  "v1alpha1",
-		Resource: "policies",
-	}
+    gvr := schema.GroupVersionResource{
+        Group:    "watch.yamong.com",
+        Version:  "v1alpha1",
+        Resource: "policies",
+    }
 
-	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(dynClient, 0, "default", nil)
-	informer := factory.ForResource(gvr).Informer()
-	lister := dynamiclister.New(informer.GetIndexer(), gvr)
+    factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(dynClient, 0, "default", nil)
+    informer := factory.ForResource(gvr).Informer()
+    lister := dynamiclister.New(informer.GetIndexer(), gvr)
 
-	return &PolicyLister{
-		lister: lister,
-		stopCh: make(chan struct{}),
-	}
+    return &PolicyLister{
+        lister:   lister,
+        informer: informer,
+        stopCh:   make(chan struct{}),
+    }
 }
 
 func (l *PolicyLister) Start(ctx context.Context) error {
-	if !cache.WaitForCacheSync(ctx.Done(), l.informer.HasSynced) {
-		return fmt.Errorf("failed to sync cache")
-	}
-	return nil
+    go l.informer.Run(l.stopCh)
+    if !cache.WaitForCacheSync(ctx.Done(), l.informer.HasSynced) {
+        return fmt.Errorf("failed to sync policy cache")
+    }
+    return nil
 }
+
 
 func (l *PolicyLister) Stop() {
 	close(l.stopCh)
@@ -92,4 +96,8 @@ func (l *PolicyLister) GetPoliciesByNamespace(namespace string) ([]*common.Polic
 		}
 	}
 	return filtered, nil
+}
+
+func (l *PolicyLister) Informer() cache.SharedIndexInformer {
+    return l.informer
 }
