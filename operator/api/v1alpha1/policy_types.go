@@ -23,19 +23,59 @@ import (
 // EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
 
+// NetworkPolicy defines network policy configuration
+type NetworkPolicy struct {
+	IP       string   `json:"ip"`
+	Port     int      `json:"port"`
+	Protocol int      `json:"protocol"`
+	Flags    []string `json:"flags"`
+	UID      []int    `json:"uid"`
+}
+
+// FilePolicy defines file policy configuration
+type FilePolicy struct {
+	Path  string   `json:"path"`
+	Flags []string `json:"flags"`
+	UID   []int    `json:"uid"`
+}
+
+// ProcessPolicy defines process policy configuration
+type ProcessPolicy struct {
+	Comm  string   `json:"comm"`
+	Flags []string `json:"flags"`
+	UID   []int    `json:"uid"`
+}
+
+// LsmPolicy defines LSM policy configuration
+type LsmPolicy struct {
+	File    []FilePolicy    `json:"file"`
+	Network []NetworkPolicy `json:"network"`
+	Process []ProcessPolicy `json:"process"`
+}
+
+// TracepointPolicy defines tracepoint policy configuration
+type TracepointPolicy struct {
+	Syscalls []string `json:"syscalls"`
+}
+
+// ContainerPolicy defines container-specific policy configuration
+type ContainerPolicy struct {
+	ContainerName    string           `json:"containerName"`
+	RawTpPolicy      bool             `json:"rawTpPolicy"`
+	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
+	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
+}
+
 // PolicySpec defines the desired state of Policy
 type PolicySpec struct {
-	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-
-	// Foo is an example field of Policy. Edit policy_types.go to remove/update
-	Foo string `json:"foo,omitempty"`
+	ApiVersion string            `json:"apiVersion"`
+	Name       string            `json:"name"`
+	Containers []ContainerPolicy `json:"containers"`
 }
 
 // PolicyStatus defines the observed state of Policy
 type PolicyStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
+	LastAppliedTime *metav1.Time `json:"lastAppliedTime,omitempty"`
 }
 
 // +kubebuilder:object:root=true
