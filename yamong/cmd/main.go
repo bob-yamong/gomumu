@@ -60,7 +60,7 @@ func main() {
 	}
 
 	// 3. containerd 클라이언트 초기화
-	ctrdClient, err := containerd.New("/run/containerd/containerd.sock")
+	ctrdClient, err := containerd.New("/var/snap/microk8s/common/run/containerd.sock")
 	if err != nil {
 		log.Fatalf("Failed to create containerd client: %v", err)
 	}
@@ -88,7 +88,21 @@ func main() {
 
 	var wg sync.WaitGroup
 
-	// 6. 초기 정책 적용 및 워치 루틴 시작
+	// 6. 초기 정책 적용
+	if err := policy.UpdatePolicy(
+		ctx,
+		*policyFile,
+		clientset,
+		ctrdClient,
+		*nodeName,
+		*cgroupPath,
+		*procPath,
+		mgr,
+	); err != nil {
+		log.Printf("Initial policy update failed: %v", err)
+	}
+
+	// 7. 워치 루틴 시작
 	wg.Add(1)
 	go policy.WatchPolicyFile(
 		ctx,
