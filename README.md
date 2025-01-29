@@ -14,6 +14,11 @@ gomumu
 ├── go.mod
 ├── go.sum
 ├── README.md
+├── scripts
+│   ├── container-info.sh
+│   ├── install-dependencies.sh
+│   ├── lsm-config.sh
+│   └── vmlinux.sh
 └── yamong
     ├── bpf
     │   ├── enforcement.bpf.c
@@ -57,12 +62,14 @@ gomumu
     │   │   └── kafka.go
     │   ├── policy
     │   │   ├── inotifier.go
-    │   │   └── loader.go
+    │   │   ├── loader.go
+    │   │   └── lsm_policy.go
     │   ├── ringbuf
     │   │   ├── aggregator
     │   │   │   └── aggregator.go
     │   │   └── model
-    │   │       └── model.go
+    │   │       ├── lsm_model.go
+    │   │       └── tracepoint_model.go
     │   └── syscalls
     │       └── syscalls.go
     └── policy
