@@ -15,8 +15,6 @@ spec:
       hostPID: true
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
-      nodeSelector:
-        kubernetes.io/hostname: yamong-kube-1
       containers:
       - name: yamong
         image: yamong:latest
@@ -51,7 +49,7 @@ spec:
           mountPath: /lib/modules
           readOnly: true
         - name: containerd-sock
-          mountPath: /run/containerd/containerd.sock
+          mountPath: /var/snap/microk8s/common/run/containerd.sock
       volumes:
       - name: bpf-fs
         hostPath:
@@ -69,4 +67,4 @@ spec:
           path: /lib/modules
       - name: containerd-sock
         hostPath:
-          path: /run/containerd/containerd.sock
+          path: /var/snap/microk8s/common/run/containerd.sock
