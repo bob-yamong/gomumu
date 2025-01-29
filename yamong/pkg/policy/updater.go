@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"regexp"
 
 	"github.com/containerd/containerd"
 	"k8s.io/client-go/kubernetes"
@@ -31,6 +32,10 @@ func UpdatePolicy(
 	pol, err := LoadYamlPolicy(policyFile)
 	if err != nil {
 		return fmt.Errorf("LoadYamlPolicy: %w", err)
+	}
+
+	if err := ValidatePolicy(pol); err != nil {
+		return fmt.Errorf("invalid policy: %w", err)
 	}
 
 	// 2) RawTpPolicy == true 인 컨테이너 이름 패턴만 수집
@@ -70,6 +75,16 @@ func UpdatePolicy(
 
 		log.Printf("Monitor container: ID=%s Name=%s pid=%d cgroupIno=%d",
 			cinfo.ID, cinfo.Name, cinfo.Pid, cinfo.CgroupId)
+	}
+	return nil
+}
+
+func ValidatePolicy(pol *YamlPolicy) error {
+	for _, c := range pol.Containers {
+		if _, err := regexp.Compile(c.ContainerName); err != nil {
+			return fmt.Errorf("invalid container_name pattern %s: %w",
+				c.ContainerName, err)
+		}
 	}
 	return nil
 }
