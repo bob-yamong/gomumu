@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -53,6 +54,7 @@ func GetContainerInfosOnNode(
 	// 각 Pod에 대해
 	for _, pod := range pods.Items {
 		podFullName := fmt.Sprintf("%s/%s", pod.Namespace, pod.Name)
+		log.Printf("Processing pod: %s", podFullName)
 
 		statuses := append(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses...)
 		for _, cs := range statuses {
@@ -61,9 +63,12 @@ func GetContainerInfosOnNode(
 				continue
 			}
 			containerName := cs.Name
+			fullName := fmt.Sprintf("%s:%s", podFullName, containerName)
 
 			// patterns와 매칭 여부 확인
-			matched := matchPatterns(fmt.Sprintf("%s:%s", podFullName, containerName), patterns)
+			matched := matchPatterns(fullName, patterns)
+			log.Printf("Container %s match result: %v", fullName, matched)
+
 			if !matched {
 				continue
 			}
@@ -94,6 +99,9 @@ func GetContainerInfosOnNode(
 				RawTpPolicy: true,
 			}
 			results = append(results, cinfo)
+
+			log.Printf("Monitoring container: ID=%s Name=%s pid=%d cgroupIno=%d",
+				cinfo.ID, cinfo.Name, cinfo.Pid, cinfo.CgroupId)
 		}
 	}
 
@@ -113,7 +121,12 @@ func parseContainerdID(s string) string {
 // (정규식을 사용하려면 strings.Contains 대신 regexp 사용)
 func matchPatterns(str string, patterns []string) bool {
 	for _, p := range patterns {
-		if strings.Contains(str, p) {
+		matched, err := regexp.MatchString(p, str)
+		if err != nil {
+			log.Printf("Invalid pattern %s: %v", p, err)
+			continue
+		}
+		if matched {
 			return true
 		}
 	}
