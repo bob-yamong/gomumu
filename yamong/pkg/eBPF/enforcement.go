@@ -3,10 +3,10 @@ package eBPF
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"log"
-	"sync"
-	"unsafe"
+	"time"
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
@@ -118,284 +118,268 @@ type Event struct {
 }
 
 // Holds references to BPF maps and programs loaded from enforcement.bpf.o
-type eBPFObjects struct {
-    PolicyMap *ebpf.Map `ebpf:"policy_map"`
-    Events    *ebpf.Map `ebpf:"events"`
-
-    // LSM Programs
-    BprmCheckSecurity *ebpf.Program `ebpf:"bpf_lsm_bprm_check_security"`
-    TaskFixSetuid     *ebpf.Program `ebpf:"bpf_lsm_task_fix_setuid"`
-    FileOpen          *ebpf.Program `ebpf:"bpf_lsm_file_open"`
-    PathUnlink        *ebpf.Program `ebpf:"bpf_lsm_path_unlink"`
-    PathMkdir         *ebpf.Program `ebpf:"bpf_lsm_path_mkdir"`
-    // PathRename        *ebpf.Program `ebpf:"bpf_lsm_path_rename"`
-    InodeCreate       *ebpf.Program `ebpf:"bpf_lsm_inode_create"`
-    SocketConnect     *ebpf.Program `ebpf:"bpf_lsm_socket_connect"`
-    // SocketRecvmsg     *ebpf.Program `ebpf:"bpf_lsm_socket_recvmsg"`
+type enforcementObjects struct {
+	PolicyMap          *ebpf.Map     `ebpf:"policy_map"`
+	Events             *ebpf.Map     `ebpf:"events"`
+	BprmCheckSecurity  *ebpf.Program `ebpf:"bprm_check_security"`
+	TaskFixSetuid      *ebpf.Program `ebpf:"task_fix_setuid"`
+	FileOpen           *ebpf.Program `ebpf:"file_open"`
+	PathUnlink         *ebpf.Program `ebpf:"path_unlink"`
+	PathMkdir          *ebpf.Program `ebpf:"path_mkdir"`
+    // PathRename        *ebpf.Program `ebpf:"path_rename"`
+	InodeCreate        *ebpf.Program `ebpf:"inode_create"`
+	SocketConnect      *ebpf.Program `ebpf:"socket_connect"`
+    // SocketRecvmsg     *ebpf.Program `ebpf:"socket_recvmsg"`
 }
 
 // Close method to free all resources
-func (o *eBPFObjects) Close() {
-    if o.PolicyMap != nil {
-        o.PolicyMap.Close()
-        o.PolicyMap = nil
-    }
-    if o.Events != nil {
-        o.Events.Close()
-        o.Events = nil
-    }
+func (o *enforcementObjects) Close() error {
+	var errs []error
 
-    if o.BprmCheckSecurity != nil {
-        o.BprmCheckSecurity.Close()
-        o.BprmCheckSecurity = nil
-    }
-    if o.TaskFixSetuid != nil {
-        o.TaskFixSetuid.Close()
-        o.TaskFixSetuid = nil
-    }
-    if o.FileOpen != nil {
-        o.FileOpen.Close()
-        o.FileOpen = nil
-    }
-    if o.PathUnlink != nil {
-        o.PathUnlink.Close()
-        o.PathUnlink = nil
-    }
-    if o.PathMkdir != nil {
-        o.PathMkdir.Close()
-        o.PathMkdir = nil
-    }
-    // if o.PathRename != nil {
-    //     o.PathRename.Close()
-    //     o.PathRename = nil
-    // }
-    if o.InodeCreate != nil {
-        o.InodeCreate.Close()
-        o.InodeCreate = nil
-    }
-    if o.SocketConnect != nil {
-        o.SocketConnect.Close()
-        o.SocketConnect = nil
-    }
-    // if o.SocketRecvmsg != nil {
-    //     o.SocketRecvmsg.Close()
-    //     o.SocketRecvmsg = nil
-    // }
+	if o.PolicyMap != nil {
+		if err := o.PolicyMap.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("policy_map close: %w", err))
+		}
+	}
+	if o.Events != nil {
+		if err := o.Events.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("events map close: %w", err))
+		}
+	}
+
+	programs := []struct {
+		name  string
+		prog  *ebpf.Program
+	}{
+		{"bprm_check_security", o.BprmCheckSecurity},
+		{"task_fix_setuid", o.TaskFixSetuid},
+		{"file_open", o.FileOpen},
+		{"path_unlink", o.PathUnlink},
+		{"path_mkdir", o.PathMkdir},
+        // {"path_rename", o.PathRename},
+		{"inode_create", o.InodeCreate},
+		{"socket_connect", o.SocketConnect},
+        // {"socket_recvmsg", o.SocketRecvmsg},
+	}
+
+	for _, p := range programs {
+		if p.prog != nil {
+			if err := p.prog.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("%s program close: %w", p.name, err))
+			}
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 // ---------------------------------------------------------------------
 // LSMEnforcement
 // ---------------------------------------------------------------------
 
-type LSMEnforcement struct {
-    obj   eBPFObjects
-    rd    *ringbuf.Reader
-    links []link.Link
-
-    stopWG sync.WaitGroup
+type LSMEnforcementManager struct {
+	objs   *enforcementObjects
+	links  []link.Link
+	ring   *ringbuf.Reader
+	events chan Event
+	quit   chan struct{}
 }
 
-// StartLSMEnforcement loads enforcement.bpf.o, inserts dummy policy, attaches LSM, etc.
-func StartLSMEnforcement(objPath string) (*LSMEnforcement, error) {
-    // 1. Raise memlock rlimit
-    if err := rlimit.RemoveMemlock(); err != nil {
-        return nil, fmt.Errorf("failed to remove memlock limit: %v", err)
-    }
+func NewLSMEnforcementManager(bpfObjPath string) (*LSMEnforcementManager, error) {
+	// 리소스 제한 해제
+	if err := rlimit.RemoveMemlock(); err != nil {
+		return nil, fmt.Errorf("rlimit error: %w", err)
+	}
 
-    // 2. Load eBPF objects (maps + programs)
-    var eobjs eBPFObjects
-    if err := loadEBPFObjects(&eobjs, objPath); err != nil {
-        return nil, err
-    }
+	// eBPF 오브젝트 로드
+	spec, err := ebpf.LoadCollectionSpec(bpfObjPath)
+	if err != nil {
+		return nil, fmt.Errorf("load spec failed: %w", err)
+	}
 
-    // 3. Insert dummy data into policy_map (example)
-    //    Adjust as per your logic.
-    k := PolicyKey{
-        PidNsID: 4026532657, 
-        MntNsID: 4026532654,
-    }
-    var netPol NetworkPolicy
-    netPol.IP = 0x01010101 // 1.1.1.1
-    netPol.Flags = POLICY_NET_CONNECT | POLICY_NET_DST
+	var objs enforcementObjects
+	if err := spec.LoadAndAssign(&objs, nil); err != nil {
+		return nil, fmt.Errorf("load objects failed: %w", err)
+	}
 
-    var policyVal PolicyValue
-    policyVal.NumFilePolicies = 0
-    policyVal.NumNetworkPolicies = 1
-    policyVal.NumProcessPolicies = 0
-    policyVal.NetworkPolicies[0] = netPol
+	// LSM 프로그램 연결
+	links, err := attachLSMPrograms(&objs)
+	if err != nil {
+		objs.Close()
+		return nil, fmt.Errorf("attach LSM failed: %w", err)
+	}
 
-    // Put an example network policy if needed
-    if err := eobjs.PolicyMap.Put(k, policyVal); err != nil {
-        eobjs.Close()
-        return nil, fmt.Errorf("failed to put policy: %v", err)
-    }
-    log.Printf("Inserted dummy policy for key=%+v", k)
+	// 정책 초기화 (예시)
+	if err := initPolicy(objs.PolicyMap); err != nil {
+		objs.Close()
+		return nil, fmt.Errorf("policy init failed: %w", err)
+	}
 
-    // 4. Open a ring buffer on 'events'
-    rd, err := ringbuf.NewReader(eobjs.Events)
-    if err != nil {
-        eobjs.Close()
-        return nil, fmt.Errorf("failed to open ringbuf reader: %v", err)
-    }
+	// 링버퍼 초기화
+	ring, err := ringbuf.NewReader(objs.Events)
+	if err != nil {
+		objs.Close()
+		return nil, fmt.Errorf("ringbuf init failed: %w", err)
+	}
 
-    enf := &LSMEnforcement{
-        obj: eobjs,
-        rd:  rd,
-    }
+	mgr := &LSMEnforcementManager{
+		objs:   &objs,
+		links:  links,
+		ring:   ring,
+		events: make(chan Event, 1024),
+		quit:   make(chan struct{}),
+	}
 
-    // 5. Start reading ringbuf in background
-    enf.stopWG.Add(1)
-    go enf.runEventReader()
-
-    // 6. Attach LSM hooks (if you have them)
-    // If not, skip
-    enf.links = attachAllLSM(&enf.obj)
-
-    return enf, nil
+	go mgr.eventLoop()
+	return mgr, nil
 }
 
-// runEventReader continuously reads ring buffer events, parses them, and logs them.
-func (enf *LSMEnforcement) runEventReader() {
-    defer enf.stopWG.Done()
-
-    for {
-        // This returns ringbuf.Record (the *new* API)
-        record, err := enf.rd.Read()
-        if err != nil {
-            if err == ringbuf.ErrClosed {
-                // closed, exit loop
-                return
-            }
-            log.Printf("ringbuf read error: %v", err)
-            continue
-        }
-
-        // record.RawSample is a []byte
-        data := record.RawSample
-
-        // Log raw bytes if you want to debug
-        // log.Printf("Raw ring buffer data (hex): %x", data)
-
-        // Parse into our Event struct
-        if len(data) < int(unsafe.Sizeof(Event{})) {
-            log.Printf("short read: got %d bytes, expected %d", len(data), unsafe.Sizeof(Event{}))
-            continue
-        }
-
-        // Option 1: Using unsafe copy
-        // var e Event
-        // copyToEvent(data, &e)
-
-        // Option 2: Using encoding/binary
-        var e Event
-        if err := binary.Read(bytes.NewReader(data), binary.LittleEndian, &e); err != nil {
-            log.Printf("Failed to parse event: %v", err)
-            continue
-        }
-
-        // Print or handle the event
-        log.Printf("Parsed event: Ts=%d, Comm=%s, EventID=%d, Retval=%d",
-            e.Ts,
-            bytesToString(e.Comm[:]),
-            e.EventID,
-            e.Retval,
-        )
-    }
+func (m *LSMEnforcementManager) EventsChan() <-chan Event {
+	return m.events
 }
 
-// Close closes the ring buffer, waits for the goroutine, detaches LSM, closes eBPF objects.
-func (enf *LSMEnforcement) Close() {
-    if enf.rd != nil {
-        enf.rd.Close()
-    }
-    enf.stopWG.Wait()
+func (m *LSMEnforcementManager) Close() error {
+	close(m.quit)
 
-    // Detach LSM
-    for _, lk := range enf.links {
-        lk.Close()
-    }
-    enf.obj.Close()
+	var errs []error
+
+	// 링크 해제
+	for _, lk := range m.links {
+		if err := lk.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("link close error: %w", err))
+		}
+	}
+
+	// 링버퍼 정리
+	if err := m.ring.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("ringbuf close error: %w", err))
+	}
+
+	// eBPF 오브젝트 정리
+	if err := m.objs.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("objects close error: %w", err))
+	}
+
+	return errors.Join(errs...)
+}
+
+func attachLSMPrograms(objs *enforcementObjects) ([]link.Link, error) {
+	var links []link.Link
+	attach := func(prog *ebpf.Program, name string) error {
+		if prog == nil {
+			return fmt.Errorf("%s program is nil", name)
+		}
+
+		lk, err := link.AttachLSM(link.LSMOptions{Program: prog})
+		if err != nil {
+			return fmt.Errorf("attach %s failed: %w", name, err)
+		}
+		links = append(links, lk)
+		return nil
+	}
+
+	if err := attach(objs.BprmCheckSecurity, "bprm_check_security"); err != nil {
+		return nil, err
+	}
+	if err := attach(objs.TaskFixSetuid, "task_fix_setuid"); err != nil {
+		return nil, err
+	}
+	if err := attach(objs.FileOpen, "file_open"); err != nil {
+		return nil, err
+	}
+	if err := attach(objs.PathUnlink, "path_unlink"); err != nil {
+		return nil, err
+	}
+	if err := attach(objs.PathMkdir, "path_mkdir"); err != nil {
+		return nil, err
+	}
+	if err := attach(objs.InodeCreate, "inode_create"); err != nil {
+		return nil, err
+	}
+	if err := attach(objs.SocketConnect, "socket_connect"); err != nil {
+		return nil, err
+	}
+
+	return links, nil
+}
+
+func initPolicy(policyMap *ebpf.Map) error {
+	// 예제 정책 삽입
+	key := PolicyKey{
+		PidNsID: 4026532669,
+		MntNsID: 4026532666,
+	}
+
+	netPol := NetworkPolicy{
+		IP:    0x01010101,
+		Flags: POLICY_NET_CONNECT | POLICY_NET_DST,
+	}
+
+    // sudoPol := ProcessPolicy{
+    //     Flags: POLICY_PROC_SETUID,
+    // }
+
+	value := PolicyValue{
+		NumNetworkPolicies: 1,
+		NetworkPolicies:    [MAX_POLICIES_PER_CONTAINER]NetworkPolicy{netPol},
+	}
+
+    // value := PolicyValue{
+    //     NumProcessPolicies: 1,
+    //     ProcessPolicies:    [MAX_POLICIES_PER_CONTAINER]ProcessPolicy{sudoPol},
+    // }
+
+	if err := policyMap.Put(key, value); err != nil {
+		return fmt.Errorf("policy map put failed: %w", err)
+	}
+
+	return nil
+}
+
+func (m *LSMEnforcementManager) eventLoop() {
+	defer close(m.events)
+
+	for {
+		select {
+		case <-m.quit:
+			return
+		default:
+			m.ring.SetDeadline(time.Now().Add(100 * time.Millisecond))
+			record, err := m.ring.Read()
+			if err != nil {
+				if errors.Is(err, ringbuf.ErrClosed) {
+					return
+				}
+				continue
+			}
+
+			var event Event
+			if err := binary.Read(
+				bytes.NewReader(record.RawSample),
+				binary.LittleEndian,
+				&event,
+			); err != nil {
+				log.Printf("Event parsing error: %v", err)
+				continue
+			}
+
+			select {
+			case m.events <- event:
+			case <-m.quit:
+				return
+			}
+		}
+	}
 }
 
 // ---------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------
 
-func loadEBPFObjects(o *eBPFObjects, path string) error {
-    spec, err := ebpf.LoadCollectionSpec(path)
-    if err != nil {
-        return fmt.Errorf("LoadCollectionSpec: %w", err)
-    }
-    coll, err := ebpf.NewCollection(spec)
-    if err != nil {
-        return fmt.Errorf("NewCollection: %w", err)
-    }
-
-    pm, ok := coll.Maps["policy_map"]
-    if !ok {
-        return fmt.Errorf("map 'policy_map' not found")
-    }
-    o.PolicyMap = pm
-
-    ev, ok := coll.Maps["events"]
-    if !ok {
-        return fmt.Errorf("map 'events' not found")
-    }
-    o.Events = ev
-
-    
-    o.BprmCheckSecurity = coll.Programs["bpf_lsm_bprm_check_security"]
-    o.TaskFixSetuid     = coll.Programs["bpf_lsm_task_fix_setuid"]
-    o.FileOpen          = coll.Programs["bpf_lsm_file_open"]
-    o.PathUnlink        = coll.Programs["bpf_lsm_path_unlink"]
-    o.PathMkdir         = coll.Programs["bpf_lsm_path_mkdir"]
-    // o.PathRename        = coll.Programs["bpf_lsm_path_rename"]
-    o.InodeCreate       = coll.Programs["bpf_lsm_inode_create"]
-    o.SocketConnect     = coll.Programs["bpf_lsm_socket_connect"]
-    // o.SocketRecvmsg     = coll.Programs["bpf_lsm_socket_recvmsg"]
-
-    return nil
-}
-
-func attachAllLSM(o *eBPFObjects) []link.Link {
-    var links []link.Link
-
-    lsmAttach := func(prog *ebpf.Program, name string) {
-        if prog == nil {
-            return
-        }
-        lk, err := link.AttachLSM(link.LSMOptions{Program: prog})
-        if err != nil {
-            log.Printf("Failed to attach %s: %v", name, err)
-            return
-        }
-        log.Printf("Attached LSM program: %s", name)
-        links = append(links, lk)
-    }
-
-    lsmAttach(o.BprmCheckSecurity, "bpf_lsm_bprm_check_security")
-    lsmAttach(o.TaskFixSetuid, "bpf_lsm_task_fix_setuid")
-    lsmAttach(o.FileOpen, "bpf_lsm_file_open")
-    lsmAttach(o.PathUnlink, "bpf_lsm_path_unlink")
-    lsmAttach(o.PathMkdir, "bpf_lsm_path_mkdir")
-    // lsmAttach(o.PathRename, "bpf_lsm_path_rename")
-    lsmAttach(o.InodeCreate, "bpf_lsm_inode_create")
-    lsmAttach(o.SocketConnect, "bpf_lsm_socket_connect")
-    // lsmAttach(o.SocketRecvmsg, "bpf_lsm_socket_recvmsg")
-    return links
-}
-
-// Optionally do an unsafe copy. Or just use binary.Read above.
-func copyToEvent(record []byte, e *Event) {
-    size := int(unsafe.Sizeof(*e))
-    copy((*[1 << 30]byte)(unsafe.Pointer(e))[:size:size], record)
-}
-
-// Convert null-terminated byte array to a Go string
 func bytesToString(b []byte) string {
-    n := 0
-    for n < len(b) && b[n] != 0 {
-        n++
-    }
-    return string(b[:n])
+	n := 0
+	for n < len(b) && b[n] != 0 {
+		n++
+	}
+	return string(b[:n])
 }
