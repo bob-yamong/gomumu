@@ -1,5 +1,5 @@
-#ifndef LSM_MAP_H
-#define LSM_MAP_H
+#ifndef LSM_BPF_H
+#define LSM_BPF_H
 
 #include <bpf/bpf_core_read.h>
 #include <bpf/bpf_helpers.h>
