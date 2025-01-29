@@ -21,15 +21,15 @@ func main() {
 	defer aggregator.CloseKafkaProducer()
 
 	// 2. Create and start the tracepoint manager
-	mgr, err := eBPF.NewTracepointManager("../pkg/eBPF/build/tracepoint.bpf.o")
+	tMgr, err := eBPF.NewTracepointManager("../pkg/eBPF/build/tracepoint.bpf.o")
 	if err != nil {
 		log.Fatalf("Failed to create TracepointManager: %v", err)
 	}
-	defer mgr.Close()
+	defer tMgr.Close()
 
 	// 3. Populate the syscall map (if present)
-	if mgr.Objs().SyscallMap != nil {
-		if err := syscalls.PopulateSyscallMap(mgr.Objs().SyscallMap); err != nil {
+	if tMgr.Objs().SyscallMap != nil {
+		if err := syscalls.PopulateSyscallMap(tMgr.Objs().SyscallMap); err != nil {
 			log.Fatalf("Failed to populate syscall map: %v", err)
 		}
 		log.Println("Populated syscall_map with known syscalls.")
@@ -38,17 +38,21 @@ func main() {
 	}
 
 	// 4. Start aggregator for tracepoint events
-	eventsChan := mgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
-	aggregator.StartAggregator(eventsChan, 2) // "2" as an example worker count
+	tracepointChan  := tMgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
+	aggregator.StartAggregator(tracepointChan, 2) // "2" as an example worker count
 
 	// 5. Start your LSM enforcement eBPF loader
-	lsm, err := eBPF.NewLSMEnforcementManager("../pkg/eBPF/build/enforcement.bpf.o")
+	lsmMgr, err := eBPF.NewLSMEnforcementManager("../pkg/eBPF/build/enforcement.bpf.o")
 	if err != nil {
 		log.Fatalf("Failed to start LSM enforcement: %v", err)
 	}
-	defer lsm.Close()
+	defer lsmMgr.Close()
 
-	// 6. Wait for Ctrl+C or SIGTERM
+	// 6. LSM aggregator
+	lsmChan := lsmMgr.EventsChan() // chan []byte
+    aggregator.StartLSMAggregator(lsmChan, 2)
+
+	// 7. Wait for Ctrl+C or SIGTERM
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 

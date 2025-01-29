@@ -1,368 +1,278 @@
 package eBPF
 
 import (
-	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
+
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
-// ---------------------------------------------------------------------
-// Constants and struct definitions
-// ---------------------------------------------------------------------
-
-const (
-    MAX_PATH_LENGTH            = 256
-    MAX_UID_LIST               = 10
-    MAX_POLICIES_PER_CONTAINER = 10
-    TASK_COMM_LEN              = 16
-)
-
-type PolicyKey struct {
-    PidNsID uint32
-    MntNsID uint32
-}
-
-const (
-    // Generic
-    POLICY_AUDIT     = 1 << 27
-    POLICY_RECURSIVE = 1 << 28
-
-    // File flags
-    POLICY_FILE_READ   = 1 << 0
-    POLICY_FILE_WRITE  = 1 << 1
-    POLICY_FILE_EXEC   = 1 << 2
-    POLICY_FILE_APPEND = 1 << 3
-    POLICY_FILE_RENAME = 1 << 4
-    POLICY_FILE_DELETE = 1 << 5
-    POLICY_FILE_CREATE = 1 << 6
-
-    // Network
-    POLICY_NET_CONNECT = 1 << 7
-    POLICY_NET_SRC     = 1 << 8
-    POLICY_NET_DST     = 1 << 9
-
-    // Process
-    POLICY_PROC_FORK   = 1 << 11
-    POLICY_PROC_EXEC   = 1 << 12
-    POLICY_PROC_KILL   = 1 << 13
-    POLICY_PROC_SETUID = 1 << 14
-)
-
-type NetworkPolicy struct {
-    IP         uint32
-    SubnetMask uint32
-    Port       uint16
-    Protocol   uint8
-    _          [1]byte // padding
-    UID        [MAX_UID_LIST]int32
-    Flags      uint32
-}
-
-type ProcessPolicy struct {
-    Comm  [TASK_COMM_LEN]byte
-    UID   [MAX_UID_LIST]int32
-    Flags uint32
-}
-
-type FilePolicy struct {
-    Path  [MAX_PATH_LENGTH]byte
-    UID   [MAX_UID_LIST]int32
-    Flags uint32
-}
-
-type PolicyValue struct {
-    NumFilePolicies    uint32
-    NumNetworkPolicies uint32
-    NumProcessPolicies uint32
-
-    FilePolicies    [MAX_POLICIES_PER_CONTAINER]FilePolicy
-    NetworkPolicies [MAX_POLICIES_PER_CONTAINER]NetworkPolicy
-    ProcessPolicies [MAX_POLICIES_PER_CONTAINER]ProcessPolicy
-
-    Source [MAX_PATH_LENGTH]byte
-}
-
-// Matches 'struct event' in BPF code
-type bufsK struct {
-    Path   [256]byte
-    Source [256]byte
-}
-
-type Event struct {
-    Ts       uint64
-    PidID    uint32
-    MntID    uint32
-    HostPPid uint32
-    HostPid  uint32
-    PPid     uint32
-    Pid      uint32
-    Uid      uint32
-    CgroupID uint64
-    EventID  int32
-    Retval   int64
-    Comm     [TASK_COMM_LEN]byte
-    Data     bufsK
-}
-
-// Holds references to BPF maps and programs loaded from enforcement.bpf.o
+// enforcementObjects: .bpf.o 안에 있는 map/prog에 매핑되는 구조체
 type enforcementObjects struct {
-	PolicyMap          *ebpf.Map     `ebpf:"policy_map"`
-	Events             *ebpf.Map     `ebpf:"events"`
-	BprmCheckSecurity  *ebpf.Program `ebpf:"bprm_check_security"`
-	TaskFixSetuid      *ebpf.Program `ebpf:"task_fix_setuid"`
-	FileOpen           *ebpf.Program `ebpf:"file_open"`
-	PathUnlink         *ebpf.Program `ebpf:"path_unlink"`
-	PathMkdir          *ebpf.Program `ebpf:"path_mkdir"`
-    // PathRename        *ebpf.Program `ebpf:"path_rename"`
-	InodeCreate        *ebpf.Program `ebpf:"inode_create"`
-	SocketConnect      *ebpf.Program `ebpf:"socket_connect"`
-    // SocketRecvmsg     *ebpf.Program `ebpf:"socket_recvmsg"`
+    PolicyMap         *ebpf.Map     `ebpf:"policy_map"`
+    Events            *ebpf.Map     `ebpf:"events"`
+    BprmCheckSecurity *ebpf.Program `ebpf:"bprm_check_security"`
+    TaskFixSetuid     *ebpf.Program `ebpf:"task_fix_setuid"`
+    FileOpen          *ebpf.Program `ebpf:"file_open"`
+    PathUnlink        *ebpf.Program `ebpf:"path_unlink"`
+    PathMkdir         *ebpf.Program `ebpf:"path_mkdir"`
+    InodeCreate       *ebpf.Program `ebpf:"inode_create"`
+    SocketConnect     *ebpf.Program `ebpf:"socket_connect"`
+    // 필요 시 추가...
 }
 
 // Close method to free all resources
 func (o *enforcementObjects) Close() error {
-	var errs []error
+    var errs []error
 
-	if o.PolicyMap != nil {
-		if err := o.PolicyMap.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("policy_map close: %w", err))
-		}
-	}
-	if o.Events != nil {
-		if err := o.Events.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("events map close: %w", err))
-		}
-	}
+    // Close Maps
+    if o.PolicyMap != nil {
+        if err := o.PolicyMap.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("policy_map close: %w", err))
+        }
+    }
+    if o.Events != nil {
+        if err := o.Events.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("events map close: %w", err))
+        }
+    }
 
-	programs := []struct {
-		name  string
-		prog  *ebpf.Program
-	}{
-		{"bprm_check_security", o.BprmCheckSecurity},
-		{"task_fix_setuid", o.TaskFixSetuid},
-		{"file_open", o.FileOpen},
-		{"path_unlink", o.PathUnlink},
-		{"path_mkdir", o.PathMkdir},
-        // {"path_rename", o.PathRename},
-		{"inode_create", o.InodeCreate},
-		{"socket_connect", o.SocketConnect},
-        // {"socket_recvmsg", o.SocketRecvmsg},
-	}
+    // Close Programs
+    progs := []struct {
+        name string
+        prog *ebpf.Program
+    }{
+        {"bprm_check_security", o.BprmCheckSecurity},
+        {"task_fix_setuid", o.TaskFixSetuid},
+        {"file_open", o.FileOpen},
+        {"path_unlink", o.PathUnlink},
+        {"path_mkdir", o.PathMkdir},
+        {"inode_create", o.InodeCreate},
+        {"socket_connect", o.SocketConnect},
+    }
 
-	for _, p := range programs {
-		if p.prog != nil {
-			if err := p.prog.Close(); err != nil {
-				errs = append(errs, fmt.Errorf("%s program close: %w", p.name, err))
-			}
-		}
-	}
+    for _, p := range progs {
+        if p.prog != nil {
+            if err := p.prog.Close(); err != nil {
+                errs = append(errs, fmt.Errorf("%s close: %w", p.name, err))
+            }
+        }
+    }
 
-	return errors.Join(errs...)
+    // errors.Join( ... )는 Go 1.20+에서 사용 가능
+    return errors.Join(errs...)
 }
 
-// ---------------------------------------------------------------------
-// LSMEnforcement
-// ---------------------------------------------------------------------
-
+// LSMEnforcementManager: eBPF 로딩, LSM attach, ringbuf 이벤트 관리
 type LSMEnforcementManager struct {
-	objs   *enforcementObjects
-	links  []link.Link
-	ring   *ringbuf.Reader
-	events chan Event
-	quit   chan struct{}
+    objs   *enforcementObjects
+    links  []link.Link
+    ring   *ringbuf.Reader
+    // events chan model.Event
+    events chan []byte
+    quit   chan struct{}
 }
 
+// NewLSMEnforcementManager: eBPF 로드 + LSM attach + ringbuf 준비
 func NewLSMEnforcementManager(bpfObjPath string) (*LSMEnforcementManager, error) {
-	// 리소스 제한 해제
-	if err := rlimit.RemoveMemlock(); err != nil {
-		return nil, fmt.Errorf("rlimit error: %w", err)
-	}
+    // 1) rlimit 해제
+    if err := rlimit.RemoveMemlock(); err != nil {
+        return nil, fmt.Errorf("rlimit error: %w", err)
+    }
 
-	// eBPF 오브젝트 로드
-	spec, err := ebpf.LoadCollectionSpec(bpfObjPath)
-	if err != nil {
-		return nil, fmt.Errorf("load spec failed: %w", err)
-	}
+    // 2) eBPF 오브젝트 로드
+    spec, err := ebpf.LoadCollectionSpec(bpfObjPath)
+    if err != nil {
+        return nil, fmt.Errorf("load spec failed: %w", err)
+    }
 
-	var objs enforcementObjects
-	if err := spec.LoadAndAssign(&objs, nil); err != nil {
-		return nil, fmt.Errorf("load objects failed: %w", err)
-	}
+    var objs enforcementObjects
+    if err := spec.LoadAndAssign(&objs, nil); err != nil {
+        return nil, fmt.Errorf("load objects failed: %w", err)
+    }
 
-	// LSM 프로그램 연결
-	links, err := attachLSMPrograms(&objs)
-	if err != nil {
-		objs.Close()
-		return nil, fmt.Errorf("attach LSM failed: %w", err)
-	}
+    // 3) LSM 프로그램 attach
+    links, err := attachLSMPrograms(&objs)
+    if err != nil {
+        objs.Close()
+        return nil, fmt.Errorf("attach LSM failed: %w", err)
+    }
 
-	// 정책 초기화 (예시)
-	if err := initPolicy(objs.PolicyMap); err != nil {
-		objs.Close()
-		return nil, fmt.Errorf("policy init failed: %w", err)
-	}
+    // 4) 정책 초기화 (lsm_policy.go 쪽)
+    if err := policy.InitDefaultLSMPolicy(objs.PolicyMap); err != nil {
+        objs.Close()
+        return nil, fmt.Errorf("policy init failed: %w", err)
+    }
 
-	// 링버퍼 초기화
-	ring, err := ringbuf.NewReader(objs.Events)
-	if err != nil {
-		objs.Close()
-		return nil, fmt.Errorf("ringbuf init failed: %w", err)
-	}
+    // 5) 링버퍼 초기화
+    ringReader, err := ringbuf.NewReader(objs.Events)
+    if err != nil {
+        objs.Close()
+        return nil, fmt.Errorf("ringbuf init failed: %w", err)
+    }
 
-	mgr := &LSMEnforcementManager{
-		objs:   &objs,
-		links:  links,
-		ring:   ring,
-		events: make(chan Event, 1024),
-		quit:   make(chan struct{}),
-	}
+    // 6) 매니저 생성
+    mgr := &LSMEnforcementManager{
+        objs:   &objs,
+        links:  links,
+        ring:   ringReader,
+        // events: make(chan model.Event, 1024),
+        events: make(chan []byte, 1024),
+        quit:   make(chan struct{}),
+    }
 
-	go mgr.eventLoop()
-	return mgr, nil
+    // 7) 백그라운드에서 ringbuf 읽기 시작
+    go mgr.eventLoop()
+
+    return mgr, nil
 }
 
-func (m *LSMEnforcementManager) EventsChan() <-chan Event {
-	return m.events
-}
-
-func (m *LSMEnforcementManager) Close() error {
-	close(m.quit)
-
-	var errs []error
-
-	// 링크 해제
-	for _, lk := range m.links {
-		if err := lk.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("link close error: %w", err))
-		}
-	}
-
-	// 링버퍼 정리
-	if err := m.ring.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("ringbuf close error: %w", err))
-	}
-
-	// eBPF 오브젝트 정리
-	if err := m.objs.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("objects close error: %w", err))
-	}
-
-	return errors.Join(errs...)
-}
-
+// attachLSMPrograms: LSM hook 지점에 eBPF 프로그램 붙이기
 func attachLSMPrograms(objs *enforcementObjects) ([]link.Link, error) {
-	var links []link.Link
-	attach := func(prog *ebpf.Program, name string) error {
-		if prog == nil {
-			return fmt.Errorf("%s program is nil", name)
-		}
+    var links []link.Link
 
-		lk, err := link.AttachLSM(link.LSMOptions{Program: prog})
-		if err != nil {
-			return fmt.Errorf("attach %s failed: %w", name, err)
-		}
-		links = append(links, lk)
-		return nil
-	}
+    attachOne := func(prog *ebpf.Program, name string) error {
+        if prog == nil {
+            return fmt.Errorf("%s program is nil", name)
+        }
+        lk, err := link.AttachLSM(link.LSMOptions{Program: prog})
+        if err != nil {
+            return fmt.Errorf("attach %s failed: %w", name, err)
+        }
+        links = append(links, lk)
+        return nil
+    }
 
-	if err := attach(objs.BprmCheckSecurity, "bprm_check_security"); err != nil {
-		return nil, err
-	}
-	if err := attach(objs.TaskFixSetuid, "task_fix_setuid"); err != nil {
-		return nil, err
-	}
-	if err := attach(objs.FileOpen, "file_open"); err != nil {
-		return nil, err
-	}
-	if err := attach(objs.PathUnlink, "path_unlink"); err != nil {
-		return nil, err
-	}
-	if err := attach(objs.PathMkdir, "path_mkdir"); err != nil {
-		return nil, err
-	}
-	if err := attach(objs.InodeCreate, "inode_create"); err != nil {
-		return nil, err
-	}
-	if err := attach(objs.SocketConnect, "socket_connect"); err != nil {
-		return nil, err
-	}
+    // 필요한 LSM hook attach
+    if err := attachOne(objs.BprmCheckSecurity, "bprm_check_security"); err != nil {
+        return nil, err
+    }
+    if err := attachOne(objs.TaskFixSetuid, "task_fix_setuid"); err != nil {
+        return nil, err
+    }
+    if err := attachOne(objs.FileOpen, "file_open"); err != nil {
+        return nil, err
+    }
+    if err := attachOne(objs.PathUnlink, "path_unlink"); err != nil {
+        return nil, err
+    }
+    if err := attachOne(objs.PathMkdir, "path_mkdir"); err != nil {
+        return nil, err
+    }
+    if err := attachOne(objs.InodeCreate, "inode_create"); err != nil {
+        return nil, err
+    }
+    if err := attachOne(objs.SocketConnect, "socket_connect"); err != nil {
+        return nil, err
+    }
 
-	return links, nil
+    return links, nil
 }
 
-func initPolicy(policyMap *ebpf.Map) error {
-	// 예제 정책 삽입
-	key := PolicyKey{
-		PidNsID: 4026532669,
-		MntNsID: 4026532666,
-	}
+// // eventLoop: ringbuf 읽어서 m.events 채널로 전달
+// func (m *LSMEnforcementManager) eventLoop() {
+//     defer close(m.events)
 
-	netPol := NetworkPolicy{
-		IP:    0x01010101,
-		Flags: POLICY_NET_CONNECT | POLICY_NET_DST,
-	}
+//     for {
+//         select {
+//         case <-m.quit:
+//             return
+//         default:
+//             // ringbuf Poll
+//             m.ring.SetDeadline(time.Now().Add(100 * time.Millisecond))
+//             rec, err := m.ring.Read()
+//             if err != nil {
+//                 if errors.Is(err, ringbuf.ErrClosed) {
+//                     return
+//                 }
+//                 // EAGAIN 등
+//                 continue
+//             }
 
-    // sudoPol := ProcessPolicy{
-    //     Flags: POLICY_PROC_SETUID,
-    // }
+//             // 이 이벤트를 Go struct로 언마샬
+//             var evt model.Event
+//             if err := binary.Read(bytes.NewReader(rec.RawSample), binary.LittleEndian, &evt); err != nil {
+//                 log.Printf("Event parsing error: %v", err)
+//                 continue
+//             }
 
-	value := PolicyValue{
-		NumNetworkPolicies: 1,
-		NetworkPolicies:    [MAX_POLICIES_PER_CONTAINER]NetworkPolicy{netPol},
-	}
-
-    // value := PolicyValue{
-    //     NumProcessPolicies: 1,
-    //     ProcessPolicies:    [MAX_POLICIES_PER_CONTAINER]ProcessPolicy{sudoPol},
-    // }
-
-	if err := policyMap.Put(key, value); err != nil {
-		return fmt.Errorf("policy map put failed: %w", err)
-	}
-
-	return nil
-}
+//             // 채널로 전달
+//             select {
+//             case m.events <- evt:
+//             case <-m.quit:
+//                 return
+//             }
+//         }
+//     }
+// }
 
 func (m *LSMEnforcementManager) eventLoop() {
-	defer close(m.events)
+    defer close(m.events)
 
-	for {
-		select {
-		case <-m.quit:
-			return
-		default:
-			m.ring.SetDeadline(time.Now().Add(100 * time.Millisecond))
-			record, err := m.ring.Read()
-			if err != nil {
-				if errors.Is(err, ringbuf.ErrClosed) {
-					return
-				}
-				continue
-			}
+    for {
+        select {
+        case <-m.quit:
+            return
+        default:
+            m.ring.SetDeadline(time.Now().Add(100 * time.Millisecond))
+            rec, err := m.ring.Read()
+            if err != nil {
+                if errors.Is(err, ringbuf.ErrClosed) {
+                    return
+                }
+                continue
+            }
+            // “[]byte”를 바로 채널에 전달
+            raw := rec.RawSample
 
-			var event Event
-			if err := binary.Read(
-				bytes.NewReader(record.RawSample),
-				binary.LittleEndian,
-				&event,
-			); err != nil {
-				log.Printf("Event parsing error: %v", err)
-				continue
-			}
+            // 전달 과정에서 블로킹될 수 있으니, select로 처리
+            select {
+            case m.events <- raw:
+            case <-m.quit:
+                return
+            }
+        }
+    }
+}
 
-			select {
-			case m.events <- event:
-			case <-m.quit:
-				return
-			}
-		}
-	}
+// // EventsChan: 외부에서 이벤트 구독
+// func (m *LSMEnforcementManager) EventsChan() <-chan model.Event {
+//     return m.events
+// }
+
+func (m *LSMEnforcementManager) EventsChan() <-chan []byte {
+    return m.events
+}
+
+// Close: links, ringbuf, eBPF 자원 정리
+func (m *LSMEnforcementManager) Close() error {
+    close(m.quit)
+
+    var errs []error
+
+    // Detach LSM
+    for _, lk := range m.links {
+        if err := lk.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("link close error: %w", err))
+        }
+    }
+
+    // ringbuf 닫기
+    if err := m.ring.Close(); err != nil {
+        errs = append(errs, fmt.Errorf("ringbuf close error: %w", err))
+    }
+
+    // eBPF objects 닫기
+    if err := m.objs.Close(); err != nil {
+        errs = append(errs, fmt.Errorf("objects close error: %w", err))
+    }
+
+    // return errors.Join(errs...)
+    return nil
 }
