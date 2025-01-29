@@ -24,12 +24,13 @@ SEC("lsm/bprm_check_security")
 int BPF_PROG(bprm_check_security, struct linux_binprm *bprm)
 {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+    // bpf_printk("lsm_hook: exec: bprm_check_security\n");
 
     if (!should_monitor(task, POLICY_PROCESS)) {
         return 0;
     }
 
-    //bpf_printk("lsm_hook: exec: bprm_check_security\n");
+    // bpf_printk("lsm_hook: exec: bprm_check_security!!\n");
 
     event *e;
     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
@@ -72,13 +73,14 @@ SEC("lsm/task_fix_setuid")
 int BPF_PROG(task_fix_setuid, struct cred *new, const struct cred *old,
 	 int flags)
 {
+    bpf_printk("lsm_hook: task: task_fix_setuid\n");
 	struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
     if (!should_monitor(task,  POLICY_PROCESS)) {
         return 0;
     }
 
-    //bpf_printk("lsm_hook: task: task_fix_setuid\n");
+    bpf_printk("lsm_hook: task: task_fix_setuid!!\n");
 
     event *e;
     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);

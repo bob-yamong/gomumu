@@ -42,7 +42,7 @@ func main() {
 	aggregator.StartAggregator(eventsChan, 2) // "2" as an example worker count
 
 	// 5. Start your LSM enforcement eBPF loader
-	lsm, err := eBPF.StartLSMEnforcement("../pkg/eBPF/build/enforcement.bpf.o")
+	lsm, err := eBPF.NewLSMEnforcementManager("../pkg/eBPF/build/enforcement.bpf.o")
 	if err != nil {
 		log.Fatalf("Failed to start LSM enforcement: %v", err)
 	}
