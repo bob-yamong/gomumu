@@ -3,7 +3,7 @@
 #include <bpf/bpf_tracing.h>
 #include <bpf/bpf_core_read.h>
 
-#include "lsm_map.h"
+#include "lsm_bpf.h"
 
 #define AF_INET 2    // IPv4
 #define AF_INET6 10  // IPv6
@@ -133,11 +133,11 @@ int BPF_PROG(file_open, struct file *file)
 {   
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    if (!should_monitor(task, POLICY_FILE)) {
-        return 0;
-    }
+    // if (!should_monitor(task, POLICY_FILE)) {
+    //     return 0;
+    // }
 
-    //bpf_printk("lsm_hook: file: file_open\n");
+    bpf_printk("lsm_hook: file: file_open\n");
 
     event *e;
     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);

@@ -20,8 +20,8 @@ import (
 
 const (
     MAX_PATH_LENGTH            = 256
-    MAX_UID_LIST               = 30
-    MAX_POLICIES_PER_CONTAINER = 64
+    MAX_UID_LIST               = 10
+    MAX_POLICIES_PER_CONTAINER = 10
     TASK_COMM_LEN              = 16
 )
 
@@ -30,7 +30,6 @@ type PolicyKey struct {
     MntNsID uint32
 }
 
-// Bitmask flags
 const (
     // Generic
     POLICY_AUDIT     = 1 << 27
@@ -57,7 +56,6 @@ const (
     POLICY_PROC_SETUID = 1 << 14
 )
 
-// NetworkPolicy matches struct network_policy in your BPF C code
 type NetworkPolicy struct {
     IP         uint32
     SubnetMask uint32
@@ -68,26 +66,23 @@ type NetworkPolicy struct {
     Flags      uint32
 }
 
-// ProcessPolicy ...
 type ProcessPolicy struct {
     Comm  [TASK_COMM_LEN]byte
     UID   [MAX_UID_LIST]int32
     Flags uint32
 }
 
-// FilePolicy ...
 type FilePolicy struct {
     Path  [MAX_PATH_LENGTH]byte
     UID   [MAX_UID_LIST]int32
     Flags uint32
 }
 
-// PolicyValue matches struct policy_value
 type PolicyValue struct {
     NumFilePolicies    uint32
     NumNetworkPolicies uint32
     NumProcessPolicies uint32
-    
+
     FilePolicies    [MAX_POLICIES_PER_CONTAINER]FilePolicy
     NetworkPolicies [MAX_POLICIES_PER_CONTAINER]NetworkPolicy
     ProcessPolicies [MAX_POLICIES_PER_CONTAINER]ProcessPolicy
@@ -95,7 +90,7 @@ type PolicyValue struct {
     Source [MAX_PATH_LENGTH]byte
 }
 
-// The event struct, must match your kernel struct event
+// Matches 'struct event' in BPF code
 type bufsK struct {
     Path   [256]byte
     Source [256]byte
@@ -370,16 +365,4 @@ func (m *LSMEnforcementManager) eventLoop() {
 			}
 		}
 	}
-}
-
-// ---------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------
-
-func bytesToString(b []byte) string {
-	n := 0
-	for n < len(b) && b[n] != 0 {
-		n++
-	}
-	return string(b[:n])
 }
