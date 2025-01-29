@@ -157,7 +157,7 @@ func getPidFromContainerd(ctx context.Context, client *containerd.Client, ctrID 
 
 // getCgroupInodeFromPid: /proc/<pid>/cgroup → 실제 cgroup path → syscall.Stat
 func getCgroupInodeFromPid(pid uint32, cgroupBase string, procBase string) (uint64, error) {
-	// 올바른 경로 구성
+	// 올바른 경로 구성 (/host/proc/<pid>/cgroup)
 	procCgroupPath := filepath.Join(procBase, fmt.Sprintf("%d", pid), "cgroup")
 	log.Printf("Reading cgroup file from: %s", procCgroupPath)
 
@@ -169,7 +169,7 @@ func getCgroupInodeFromPid(pid uint32, cgroupBase string, procBase string) (uint
 		return 0, fmt.Errorf("empty cgroup path")
 	}
 
-	// cgroup 전체 경로 구성
+	// cgroup 전체 경로 구성 (/host/sys/fs/cgroup/...)
 	fullCgroupPath := filepath.Join(cgroupBase, cgPath)
 	log.Printf("Checking cgroup path: %s", fullCgroupPath)
 
