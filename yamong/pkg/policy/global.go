@@ -2,6 +2,7 @@ package policy
 
 import (
 	"sync"
+	"k8s.io/client-go/tools/cache"
 )
 
 var (
@@ -20,8 +21,8 @@ func SetGlobalPolicyLister(lister *PolicyLister) {
 }
 
 func GetGlobalInformer() cache.SharedIndexInformer {
-    if globalLister == nil {
+    if globalPolicyLister == nil {  // globalLister -> globalPolicyLister로 수정
         return nil
     }
-    return globalLister.Informer()
+    return globalPolicyLister.Informer()  // globalLister -> globalPolicyLister로 수정
 }

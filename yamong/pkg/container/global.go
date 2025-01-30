@@ -2,6 +2,7 @@ package container
 
 import (
 	"sync"
+	"k8s.io/client-go/tools/cache"
 )
 
 var (

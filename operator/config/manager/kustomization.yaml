@@ -5,3 +5,4 @@ kind: Kustomization
 images:
 - name: controller
   newName: anseunghyeon/crd-pod-watcher
+  newTag: v1.0.0
