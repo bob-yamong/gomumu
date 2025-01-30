@@ -5,11 +5,11 @@ import (
     "log"
 
     "k8s.io/apimachinery/pkg/runtime"
+    "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
     "k8s.io/client-go/tools/cache"
 
     "github.com/bob-yamong/gomumu/yamong/common"
     "github.com/bob-yamong/gomumu/yamong/pkg/container"
-    "github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
 var nodeName string
@@ -24,12 +24,13 @@ func InitPolicyMatching(n string) {
         DeleteFunc: onPodDetailDelete,
     })
 
-    policy.GetGlobalPolicyLister().Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+    GetGlobalPolicyLister().Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{  // policy. 제거하고 직접 호출
         AddFunc:    onPolicyAdd,
         UpdateFunc: onPolicyUpdate,
         DeleteFunc: onPolicyDelete,
     })
 }
+
 
 func onPodDetailAdd(obj interface{}) {
     pd, err := convertToPodDetail(obj)
@@ -93,7 +94,7 @@ func onPolicyDelete(obj interface{}) {
 
 // matchPodToPolicies: PodDetail 하나가 추가/업데이트되었을 때 모든 Policy와 매칭
 func matchPodToPolicies(pd *common.PodDetail, eventType string) {
-    ps, err := policy.GetGlobalPolicyLister().GetPolicies()
+    ps, err := GetGlobalPolicyLister().GetPolicies()  // policy. 제거하고 직접 호출
     if err != nil {
         log.Printf("matchPodToPolicies: failed to get policies: %v", err)
         return
