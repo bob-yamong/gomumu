@@ -3,6 +3,7 @@ package policy
 import (
     "fmt"
     "log"
+    "regexp"
 
     "k8s.io/apimachinery/pkg/runtime"
     "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -94,7 +95,7 @@ func onPolicyDelete(obj interface{}) {
 
 // matchPodToPolicies: PodDetail 하나가 추가/업데이트되었을 때 모든 Policy와 매칭
 func matchPodToPolicies(pd *common.PodDetail, eventType string) {
-    ps, err := GetGlobalPolicyLister().GetPolicies()  // policy. 제거하고 직접 호출
+    ps, err := GetGlobalPolicyLister().GetPolicies()
     if err != nil {
         log.Printf("matchPodToPolicies: failed to get policies: %v", err)
         return
@@ -105,7 +106,7 @@ func matchPodToPolicies(pd *common.PodDetail, eventType string) {
         matched := false
         for _, pol := range ps {
             for _, cp := range pol.Spec.Containers {
-                if cp.ContainerName == c.ContainerName {
+                if matched, _ := regexp.MatchString(cp.ContainerName, c.ContainerName); matched {
                     log.Printf("  => Matched! Policy='%s' ↔ Pod='%s/%s'(container='%s')",
                         pol.Name, pd.Spec.Namespace, pd.Spec.PodName, c.ContainerName)
                     matched = true
@@ -134,7 +135,7 @@ func matchPoliciesToAllPods(pol *common.Policy, eventType string) {
         matchedContainers := []string{}
         for _, cinfo := range pd.Spec.Containers {
             for _, cp := range pol.Spec.Containers {
-                if cp.ContainerName == cinfo.ContainerName {
+                if matched, _ := regexp.MatchString(cp.ContainerName, cinfo.ContainerName); matched {
                     matchedContainers = append(matchedContainers, cinfo.ContainerName)
                 }
             }
