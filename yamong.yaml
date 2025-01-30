@@ -9,7 +9,7 @@ spec:
   dnsPolicy: ClusterFirstWithHostNet
   containers:
   - name: yamong
-    image: anseunghyeon/yamong-test-1
+    image: anseunghyeon/yamong-test-1:v1.0.0
     securityContext:
       privileged: true
       capabilities:
@@ -40,7 +40,7 @@ spec:
       mountPath: /lib/modules
       readOnly: true
     - name: containerd-sock
-      mountPath: /var/snap/microk8s/common/run/containerd.sock
+      mountPath: /run/containerd/containerd.sock
   volumes:
   - name: bpf-fs
     hostPath:

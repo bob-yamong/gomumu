@@ -2,7 +2,7 @@
 # Exit on any error
 set -e
 
-OPERATOR_IMG="anseunghyeon/crd-pod-watcher:v1.0.0"
+OPERATOR_IMG="anseunghyeon/crd-pod-watcher"
 APP_IMG="anseunghyeon/yamong-test-1:v1.0.0"
 
 handle_error() {
