@@ -28,8 +28,10 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-    // 노드 이름 가져오기
+
 	nodeName := os.Getenv("NODE_NAME")
+    log.Printf("Current NODE_NAME: %s\n", nodeName)  // 노드 이름 출력
+    
     // Poddetail Lister 생성 및 글로벌 설정
 	containerLister := container.NewPodDetailLister(dynClient, nodeName)
 	container.SetGlobalLister(containerLister)
@@ -43,7 +45,32 @@ func main() {
 		panic(err)
 	}
 	defer containerLister.Stop()
-	// plicy lister 시작
+
+    // 현재 노드의 컨테이너 목록 출력
+    log.Printf("Checking containers for node: %s\n", nodeName)
+    log.Println("Current containers in this node:")
+    podDetails, err := containerLister.GetPodDetails()
+    if err != nil {
+        log.Printf("Failed to get pod details: %v\n", err)
+    } else {
+        log.Printf("Found %d pod details\n", len(podDetails))  // 찾은 pod 개수 출력
+        if len(podDetails) == 0 {
+            log.Println("No pod details found for this node")
+        }
+        for _, pod := range podDetails {
+            log.Printf("Pod: %s\n", pod.Spec.PodName)
+            log.Printf("Namespace: %s\n", pod.Spec.Namespace)
+            log.Printf("NodeName: %s\n", pod.Spec.NodeName)  // 노드 이름도 출력
+            log.Printf("Containers:\n")
+            for _, container := range pod.Spec.Containers {
+                log.Printf("  - Container Name: %s\n", container.ContainerName)
+                log.Printf("    Container ID: %s\n", container.ContainerID)
+            }
+            log.Println("-------------------")
+        }
+    }
+
+    // plicy lister 시작
     if err := policyLister.Start(context.Background()); err != nil {
         panic(err)
     }
