@@ -2,15 +2,22 @@
 # Exit on any error
 set -e
 
-OPERATOR_IMG="anseunghyeon/crd-pod-watcher"
-APP_IMG="anseunghyeon/yamong-test-1:v1.0.0"
+OPERATOR_IMG="anseunghyeon/crd-pod-watcher:latest"
+APP_IMG="anseunghyeon/yamong-test-1:v1.0.1"
 
 handle_error() {
     echo "Error: $1"
     exit 1
 }
 
+echo "=== Cleaning up existing resources ==="
+# 기존 pod 삭제
+kubectl delete pod yamong || true
+# 기존 이미지 삭제
+docker rmi ${APP_IMG} || true
+
 echo "=== Starting build and deployment process ==="
+make clean
 
 echo "Building and deploying operator..."
 cd operator || handle_error "Failed to change directory to operator"
