@@ -7,6 +7,10 @@ import (
 type ContainerInfo struct {
 	ContainerName string `json:"containerName,omitempty"`
 	ContainerID   string `json:"containerID,omitempty"`
+
+	PIDNamespace   string `json:"pidNamespace,omitempty"`
+    MountNamespace string `json:"mountNamespace,omitempty"`
+    CgroupID       string `json:"cgroupID,omitempty"`
 }
 
 type PodDetailSpec struct {

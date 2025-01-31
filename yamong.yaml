@@ -9,7 +9,8 @@ spec:
   dnsPolicy: ClusterFirstWithHostNet
   containers:
   - name: yamong
-    image: anseunghyeon/yamong-test-1:v1.0.0
+    image: anseunghyeon/yamong-test-1:v1.0.1
+    imagePullPolicy: Always
     securityContext:
       privileged: true
       capabilities:

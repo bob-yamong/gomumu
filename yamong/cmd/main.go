@@ -32,62 +32,9 @@ func main() {
 	nodeName := os.Getenv("NODE_NAME")
     log.Printf("Current NODE_NAME: %s\n", nodeName)  // 노드 이름 출력
     
-    // Poddetail Lister 생성 및 글로벌 설정
-	containerLister := container.NewPodDetailLister(dynClient, nodeName)
-	container.SetGlobalLister(containerLister)
-
-    // Policy Lister 생성 및 글로벌 설정
-    policyLister := policy.NewPolicyLister(dynClient)
-    policy.SetGlobalPolicyLister(policyLister)
-
-    // Lister들 시작(poddetail)
-	if err := containerLister.Start(context.Background()); err != nil {
-		panic(err)
-	}
-	defer containerLister.Stop()
-
-    // 현재 노드의 컨테이너 목록 출력
-    log.Printf("Checking containers for node: %s\n", nodeName)
-    log.Println("Current containers in this node:")
-    podDetails, err := containerLister.GetPodDetails()
-    if err != nil {
-        log.Printf("Failed to get pod details: %v\n", err)
-    } else {
-        log.Printf("Found %d pod details\n", len(podDetails))  // 찾은 pod 개수 출력
-        if len(podDetails) == 0 {
-            log.Println("No pod details found for this node")
-        }
-        for _, pod := range podDetails {
-            log.Printf("Pod: %s\n", pod.Spec.PodName)
-            log.Printf("Namespace: %s\n", pod.Spec.Namespace)
-            log.Printf("NodeName: %s\n", pod.Spec.NodeName)  // 노드 이름도 출력
-            log.Printf("Containers:\n")
-            for _, container := range pod.Spec.Containers {
-                log.Printf("  - Container Name: %s\n", container.ContainerName)
-                log.Printf("    Container ID: %s\n", container.ContainerID)
-            }
-            log.Println("-------------------")
-        }
-    }
-
-    // plicy lister 시작
-    if err := policyLister.Start(context.Background()); err != nil {
-        panic(err)
-    }
-    defer policyLister.Stop()
-
-    // Policy Matching 초기화
-    policy.InitPolicyMatching(nodeName)
-
-    // Kafka 프로듀서 초기화 (예: localhost:9092)
-    err = aggregator.InitKafkaProducer("113.198.229.153:3001")
-    if err != nil {
-        log.Fatalf("Failed to init Kafka producer: %v", err)
-    }
-    defer aggregator.CloseKafkaProducer()
 
     // BPF 프로그램 로드 & attach
-    mgr, err := eBPF.NewTracepointManager("../pkg/eBPF/build/tracepoint.bpf.o")
+    mgr, err := eBPF.NewTracepointManager("/app/pkg/eBPF/build/tracepoint.bpf.o")
     if err != nil {
         log.Fatalf("Failed to create TracepointManager: %v", err)
     }
@@ -104,6 +51,68 @@ func main() {
     } else {
         log.Println("Warning: SyscallMap is nil, skipping population.")
     }
+
+    // Poddetail Lister 생성 및 글로벌 설정
+    log.Printf("Creating PodDetailLister for node: %s", nodeName)
+    containerLister, err := container.NewPodDetailLister(dynClient, nodeName)
+    if err != nil {
+        log.Fatalf("Failed to create PodDetailLister: %v", err)
+    }
+    container.SetGlobalLister(containerLister)
+
+    // Policy Lister 생성 및 글로벌 설정
+    policyLister := policy.NewPolicyLister(dynClient)
+    policy.SetGlobalPolicyLister(policyLister)
+
+    // Lister들 시작(poddetail)
+    log.Println("Starting PodDetailLister...")
+    if err := containerLister.Start(context.Background()); err != nil {
+        log.Fatalf("Failed to start PodDetailLister: %v", err)
+    }
+    defer containerLister.Stop()
+
+    // 초기 pod 정보 출력
+    log.Println("=== Initial Pod Details ===")
+    pods, err := containerLister.GetPodDetails()
+    if err != nil {
+        log.Printf("Failed to get initial pod details: %v", err)
+    } else {
+        if len(pods) == 0 {
+            log.Printf("No pods found on node %s", nodeName)
+        } else {
+            log.Printf("Successfully retrieved pod details. Found %d pods on node %s", len(pods), nodeName)
+            for _, pod := range pods {
+                log.Printf("Pod: %s (Namespace: %s)", pod.Spec.PodName, pod.Spec.Namespace)
+                if len(pod.Spec.Containers) == 0 {
+                    log.Printf("  No containers found in pod")
+                }
+                for _, container := range pod.Spec.Containers {
+                    log.Printf("  Container: %s", container.ContainerName)
+                    log.Printf("    - Container ID: %s", container.ContainerID)
+                    log.Printf("    - PID Namespace: %s", container.PIDNamespace)
+                    log.Printf("    - Mount Namespace: %s", container.MountNamespace)
+                    log.Printf("    - Cgroup ID: %s", container.CgroupID)
+                }
+            }
+        }
+    }
+    log.Println("=== End of Pod Details ===")
+
+    // policy lister 시작
+    if err := policyLister.Start(context.Background()); err != nil {
+        panic(err)
+    }
+    defer policyLister.Stop()
+
+    // Policy Matching 초기화
+    policy.InitPolicyMatching(nodeName)
+
+    // Kafka 프로듀서 초기화 (예: localhost:9092)
+    err = aggregator.InitKafkaProducer("113.198.229.153:3001")
+    if err != nil {
+        log.Fatalf("Failed to init Kafka producer: %v", err)
+    }
+    defer aggregator.CloseKafkaProducer()
 
     // aggregator 시작
     eventsChan := mgr.EventsChan() // <-chan []byte
