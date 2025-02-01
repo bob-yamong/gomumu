@@ -15,134 +15,99 @@ import (
 
 var nodeName string
 
-
 func InitPolicyMatching(n string) {
     nodeName = n
 
+    // Pod 변경 이벤트 핸들러
     container.GetGlobalLister().Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
-        AddFunc:    onPodDetailAdd,
-        UpdateFunc: onPodDetailUpdate,
-        DeleteFunc: onPodDetailDelete,
+        AddFunc: func(obj interface{}) {
+            pd, err := convertToPodDetail(obj)
+            if err != nil {
+                log.Printf("Pod Add: convert error: %v", err)
+                return
+            }
+            if pd.Spec.NodeName == nodeName {
+                matchPodToPolicies(pd)
+            }
+        },
+        UpdateFunc: func(oldObj, newObj interface{}) {
+            pd, err := convertToPodDetail(newObj)
+            if err != nil {
+                log.Printf("Pod Update: convert error: %v", err)
+                return
+            }
+            if pd.Spec.NodeName == nodeName {
+                matchPodToPolicies(pd)
+            }
+        },
     })
 
-    GetGlobalPolicyLister().Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{  // policy. 제거하고 직접 호출
-        AddFunc:    onPolicyAdd,
-        UpdateFunc: onPolicyUpdate,
-        DeleteFunc: onPolicyDelete,
+    // Policy 변경 이벤트 핸들러
+    GetGlobalPolicyLister().Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+        AddFunc: func(obj interface{}) {
+            pol, err := convertToPolicy(obj)
+            if err != nil {
+                log.Printf("Policy Add: convert error: %v", err)
+                return
+            }
+            matchPolicyToAllPods(pol)
+        },
+        UpdateFunc: func(oldObj, newObj interface{}) {
+            pol, err := convertToPolicy(newObj)
+            if err != nil {
+                log.Printf("Policy Update: convert error: %v", err)
+                return
+            }
+            matchPolicyToAllPods(pol)
+        },
     })
 }
 
-
-func onPodDetailAdd(obj interface{}) {
-    pd, err := convertToPodDetail(obj)
+func matchPodToPolicies(pd *common.PodDetail) {
+    policies, err := GetGlobalPolicyLister().GetPolicies()
     if err != nil {
-        log.Printf("onPodDetailAdd: convert error: %v", err)
+        log.Printf("Failed to get policies: %v", err)
         return
     }
-    if pd.Spec.NodeName != nodeName {
-        return
-    }
-    matchPodToPolicies(pd, "ADD")
-}
 
-func onPodDetailUpdate(oldObj, newObj interface{}) {
-    pd, err := convertToPodDetail(newObj)
-    if err != nil {
-        log.Printf("onPodDetailUpdate: convert error: %v", err)
-        return
-    }
-    if pd.Spec.NodeName != nodeName {
-        return
-    }
-    matchPodToPolicies(pd, "UPDATE")
-}
-
-func onPodDetailDelete(obj interface{}) {
-    pd, err := convertToPodDetail(obj)
-    if err != nil {
-        log.Printf("onPodDetailDelete: convert error: %v", err)
-        return
-    }
-    log.Printf("PodDetail DELETED: Pod='%s/%s' on node='%s'", pd.Spec.Namespace, pd.Spec.PodName, pd.Spec.NodeName)
-}
-
-func onPolicyAdd(obj interface{}) {
-    pol, err := convertToPolicy(obj)
-    if err != nil {
-        log.Printf("onPolicyAdd: convert error: %v", err)
-        return
-    }
-    matchPoliciesToAllPods(pol, "ADD")
-}
-
-func onPolicyUpdate(oldObj, newObj interface{}) {
-    pol, err := convertToPolicy(newObj)
-    if err != nil {
-        log.Printf("onPolicyUpdate: convert error: %v", err)
-        return
-    }
-    matchPoliciesToAllPods(pol, "UPDATE")
-}
-
-func onPolicyDelete(obj interface{}) {
-    pol, err := convertToPolicy(obj)
-    if err != nil {
-        log.Printf("onPolicyDelete: convert error: %v", err)
-        return
-    }
-    log.Printf("Policy DELETED: '%s'", pol.Name)
-}
-
-// matchPodToPolicies: PodDetail 하나가 추가/업데이트되었을 때 모든 Policy와 매칭
-func matchPodToPolicies(pd *common.PodDetail, eventType string) {
-    ps, err := GetGlobalPolicyLister().GetPolicies()
-    if err != nil {
-        log.Printf("matchPodToPolicies: failed to get policies: %v", err)
-        return
-    }
-    log.Printf("PodDetail %s: Pod='%s/%s'. Checking policies...", eventType, pd.Spec.Namespace, pd.Spec.PodName)
-
-    for _, c := range pd.Spec.Containers {
+    for _, container := range pd.Spec.Containers {
         matched := false
-        for _, pol := range ps {
-            for _, cp := range pol.Spec.Containers {
-                if matched, _ := regexp.MatchString(cp.ContainerName, c.ContainerName); matched {
-                    log.Printf("  => Matched! Policy='%s' ↔ Pod='%s/%s'(container='%s')",
-                        pol.Name, pd.Spec.Namespace, pd.Spec.PodName, c.ContainerName)
+        for _, policy := range policies {
+            for _, policyContainer := range policy.Spec.Containers {
+                if matched, _ := regexp.MatchString(policyContainer.ContainerName, container.ContainerName); matched {
+                    log.Printf("Container '%s' in pod '%s/%s' matches policy '%s'",
+                        container.ContainerName, pd.Spec.Namespace, pd.Spec.PodName, policy.Name)
                     matched = true
+                    // 여기에 매칭된 경우의 처리 로직 추가
                 }
             }
         }
         if !matched {
-            log.Printf("  => No policy matched for container '%s'", c.ContainerName)
+            log.Printf("No policy matches for container '%s' in pod '%s/%s'",
+                container.ContainerName, pd.Spec.Namespace, pd.Spec.PodName)
         }
     }
 }
 
-// matchPoliciesToAllPods: Policy 하나가 추가/업데이트되었을 때 현재 노드의 모든 PodDetail과 매칭
-func matchPoliciesToAllPods(pol *common.Policy, eventType string) {
-    pds, err := container.GetGlobalLister().GetPodDetails()
+func matchPolicyToAllPods(policy *common.Policy) {
+    pods, err := container.GetGlobalLister().GetPodDetails()
     if err != nil {
-        log.Printf("matchPoliciesToAllPods: failed to get poddetails: %v", err)
+        log.Printf("Failed to get pods: %v", err)
         return
     }
-    log.Printf("Policy %s: '%s'. Checking all pods on node='%s'...", eventType, pol.Name, nodeName)
 
-    for _, pd := range pds {
-        if pd.Spec.NodeName != nodeName {
+    for _, pod := range pods {
+        if pod.Spec.NodeName != nodeName {
             continue
         }
-        matchedContainers := []string{}
-        for _, cinfo := range pd.Spec.Containers {
-            for _, cp := range pol.Spec.Containers {
-                if matched, _ := regexp.MatchString(cp.ContainerName, cinfo.ContainerName); matched {
-                    matchedContainers = append(matchedContainers, cinfo.ContainerName)
+        for _, container := range pod.Spec.Containers {
+            for _, policyContainer := range policy.Spec.Containers {
+                if matched, _ := regexp.MatchString(policyContainer.ContainerName, container.ContainerName); matched {
+                    log.Printf("Policy '%s' matches container '%s' in pod '%s/%s'",
+                        policy.Name, container.ContainerName, pod.Spec.Namespace, pod.Spec.PodName)
+                    // 여기에 매칭된 경우의 처리 로직 추가
                 }
             }
-        }
-        if len(matchedContainers) > 0 {
-            log.Printf("  => Policy '%s' applies to Pod '%s/%s': containers = %v",
-                pol.Name, pd.Spec.Namespace, pd.Spec.PodName, matchedContainers)
         }
     }
 }
