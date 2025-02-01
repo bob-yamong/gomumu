@@ -77,8 +77,11 @@ func main() {
     }
     defer policyLister.Stop()
 
-    // Policy Matching 초기화
-    policy.InitPolicyMatching(nodeName)
+    // Policy Matching 초기화 전에 PolicyFeeder 생성
+    feeder := policy.NewPolicyFeeder(mgr.Objs(), containerLister, policyLister)
+    
+    // Policy Matching 초기화 (feeder 전달)
+    policy.InitPolicyMatching(nodeName, feeder)
 
     // Kafka 프로듀서 초기화 (예: localhost:9092)
     err = aggregator.InitKafkaProducer("113.198.229.153:3001")
