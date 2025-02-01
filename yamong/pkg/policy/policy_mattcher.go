@@ -197,21 +197,21 @@ func contains(slice []string, item string) bool {
 }
 
 func convertToPodDetail(obj interface{}) (*common.PodDetail, error) {
-    u, ok := obj.(*unstructured.Unstructured)
-    if !ok {
-        return nil, fmt.Errorf("object is not Unstructured")
-    }
-    pd := &common.PodDetail{}
-    err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.UnstructuredContent(), pd)
-    return pd, err
+	u, ok := obj.(*unstructured.Unstructured)
+	if !ok {
+		return nil, fmt.Errorf("object is not Unstructured")
+	}
+	pd := &common.PodDetail{}
+	err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.UnstructuredContent(), pd)
+	return pd, err
 }
 
 func convertToPolicy(obj interface{}) (*common.Policy, error) {
-    u, ok := obj.(*unstructured.Unstructured)
-    if !ok {
-        return nil, fmt.Errorf("object is not Unstructured")
-    }
-    pol := &common.Policy{}
-    err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.UnstructuredContent(), pol)
-    return pol, err
+	u, ok := obj.(*unstructured.Unstructured)
+	if !ok {
+		return nil, fmt.Errorf("object is not Unstructured")
+	}
+	pol := &common.Policy{}
+	err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.UnstructuredContent(), pol)
+	return pol, err
 }

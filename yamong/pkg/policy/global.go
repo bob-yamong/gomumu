@@ -9,7 +9,7 @@ import (
 
 var (
 	globalPolicyLister *PolicyLister
-	once              sync.Once
+	once               sync.Once
 )
 
 func GetGlobalPolicyLister() *PolicyLister {
