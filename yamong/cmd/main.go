@@ -71,33 +71,6 @@ func main() {
     }
     defer containerLister.Stop()
 
-    // 초기 pod 정보 출력
-    log.Println("=== Initial Pod Details ===")
-    pods, err := containerLister.GetPodDetails()
-    if err != nil {
-        log.Printf("Failed to get initial pod details: %v", err)
-    } else {
-        if len(pods) == 0 {
-            log.Printf("No pods found on node %s", nodeName)
-        } else {
-            log.Printf("Successfully retrieved pod details. Found %d pods on node %s", len(pods), nodeName)
-            for _, pod := range pods {
-                log.Printf("Pod: %s (Namespace: %s)", pod.Spec.PodName, pod.Spec.Namespace)
-                if len(pod.Spec.Containers) == 0 {
-                    log.Printf("  No containers found in pod")
-                }
-                for _, container := range pod.Spec.Containers {
-                    log.Printf("  Container: %s", container.ContainerName)
-                    log.Printf("    - Container ID: %s", container.ContainerID)
-                    log.Printf("    - PID Namespace: %s", container.PIDNamespace)
-                    log.Printf("    - Mount Namespace: %s", container.MountNamespace)
-                    log.Printf("    - Cgroup ID: %s", container.CgroupID)
-                }
-            }
-        }
-    }
-    log.Println("=== End of Pod Details ===")
-
     // policy lister 시작
     if err := policyLister.Start(context.Background()); err != nil {
         panic(err)
