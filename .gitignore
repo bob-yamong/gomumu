@@ -3,3 +3,5 @@
 /yamong/pkg/eBPF/build/
 /yamong/cmd/yamong
 /yamong/bin
+bin/yamong
+
