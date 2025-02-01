@@ -78,7 +78,7 @@ func main() {
     defer policyLister.Stop()
 
     // Policy Matching 초기화 전에 PolicyFeeder 생성
-    feeder := policy.NewPolicyFeeder(mgr.Objs(), containerLister, policyLister)
+    feeder := policy.NewPolicyFeeder(mgr)
     
     // Policy Matching 초기화 (feeder 전달)
     policy.InitPolicyMatching(nodeName, feeder)

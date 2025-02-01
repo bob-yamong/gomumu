@@ -3,6 +3,7 @@ package common
 import (
     "sync"
     "time"
+    "reflect"
 )
 
 // 컨테이너와 정책 간의 매칭 정보
@@ -48,9 +49,19 @@ func (s *MatchStore) UpdateMatch(containerKey string, policyKeys []string) {
         LastUpdated:  time.Now(),
     }
 
-    // 이전 매칭 정보와 비교
-    oldMatch := s.matches[containerKey]
-    if !reflect.DeepEqual(oldMatch, match) {
+    // 기존 매칭이 있는지 확인
+    existingMatch, exists := s.matches[containerKey]
+    if !exists {
+        // 새로운 매칭 추가
+        s.matches[containerKey] = match
+        if s.onMatchChanged != nil {
+            s.onMatchChanged(match)
+        }
+        return
+    }
+
+    // 정책 목록이 변경되었는지 확인
+    if !reflect.DeepEqual(existingMatch.PolicyKeys, policyKeys) {
         s.matches[containerKey] = match
         if s.onMatchChanged != nil {
             s.onMatchChanged(match)
@@ -92,7 +103,7 @@ func (s *MatchStore) RemovePolicy(policyKey string) {
     s.mutex.Lock()
     defer s.mutex.Unlock()
 
-    for containerKey, match := range s.matches {
+    for _, match := range s.matches {
         // 정책 목록에서 삭제된 정책 제거
         newPolicyKeys := make([]string, 0)
         policyRemoved := false
