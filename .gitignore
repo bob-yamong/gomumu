@@ -2,3 +2,4 @@
 *_bpfel*
 /yamong/pkg/eBPF/build/
 /yamong/cmd/yamong
+/yamong/bin
