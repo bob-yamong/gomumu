@@ -4,12 +4,13 @@ import (
     "sync"
     "time"
     "reflect"
+    "log"
 )
 
 // 컨테이너와 정책 간의 매칭 정보
 type ContainerPolicyMatch struct {
-    ContainerKey string     // namespace/podname/containername 형식
-    PolicyKeys   []string   // 매칭된 정책들의 키 목록
+    ContainerKey string     // ContainerID
+    PolicyKeys   []string   // 매칭된 정책들의 이름 목록
     LastUpdated  time.Time
 }
 
@@ -53,6 +54,7 @@ func (s *MatchStore) UpdateMatch(containerKey string, policyKeys []string) {
     existingMatch, exists := s.matches[containerKey]
     if !exists {
         // 새로운 매칭 추가
+        log.Printf("New match created for container '%s' with policies: %v", containerKey, policyKeys)
         s.matches[containerKey] = match
         if s.onMatchChanged != nil {
             s.onMatchChanged(match)
@@ -62,6 +64,9 @@ func (s *MatchStore) UpdateMatch(containerKey string, policyKeys []string) {
 
     // 정책 목록이 변경되었는지 확인
     if !reflect.DeepEqual(existingMatch.PolicyKeys, policyKeys) {
+        log.Printf("Match updated for container '%s':", containerKey)
+        log.Printf("  - Old policies: %v", existingMatch.PolicyKeys)
+        log.Printf("  - New policies: %v", policyKeys)
         s.matches[containerKey] = match
         if s.onMatchChanged != nil {
             s.onMatchChanged(match)
@@ -89,6 +94,7 @@ func (s *MatchStore) RemoveContainer(containerKey string) {
     defer s.mutex.Unlock()
 
     if match, exists := s.matches[containerKey]; exists {
+        log.Printf("Removing match for container '%s' (had policies: %v)", containerKey, match.PolicyKeys)
         delete(s.matches, containerKey)
         if s.onMatchChanged != nil {
             // 빈 정책 목록으로 콜백 호출하여 BPF 맵에서 제거
@@ -103,7 +109,8 @@ func (s *MatchStore) RemovePolicy(policyKey string) {
     s.mutex.Lock()
     defer s.mutex.Unlock()
 
-    for _, match := range s.matches {
+    log.Printf("Removing policy '%s' from all container matches", policyKey)
+    for containerKey, match := range s.matches {
         // 정책 목록에서 삭제된 정책 제거
         newPolicyKeys := make([]string, 0)
         policyRemoved := false
@@ -118,6 +125,7 @@ func (s *MatchStore) RemovePolicy(policyKey string) {
 
         // 정책이 실제로 제거되었다면 업데이트
         if policyRemoved {
+            log.Printf("  - Removed from container '%s' (policies now: %v)", containerKey, newPolicyKeys)
             match.PolicyKeys = newPolicyKeys
             match.LastUpdated = time.Now()
             if s.onMatchChanged != nil {
@@ -125,4 +133,17 @@ func (s *MatchStore) RemovePolicy(policyKey string) {
             }
         }
     }
+}
+
+// 모든 매칭 정보 조회
+func (s *MatchStore) GetAllMatches() map[string]*ContainerPolicyMatch {
+    s.mutex.RLock()
+    defer s.mutex.RUnlock()
+    
+    // 맵 복사본 생성하여 반환
+    matches := make(map[string]*ContainerPolicyMatch)
+    for k, v := range s.matches {
+        matches[k] = v
+    }
+    return matches
 }

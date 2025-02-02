@@ -11,7 +11,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
-	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
+	//"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
 	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
 	"github.com/bob-yamong/gomumu/yamong/pkg/container"
 	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
@@ -84,15 +84,15 @@ func main() {
     policy.InitPolicyMatching(nodeName, feeder)
 
     // Kafka 프로듀서 초기화 (예: localhost:9092)
-    err = aggregator.InitKafkaProducer("113.198.229.153:3001")
-    if err != nil {
-        log.Fatalf("Failed to init Kafka producer: %v", err)
-    }
-    defer aggregator.CloseKafkaProducer()
+    //err = aggregator.InitKafkaProducer("113.198.229.153:3001")
+    //if err != nil {
+    //    log.Fatalf("Failed to init Kafka producer: %v", err)
+    //}
+    //defer aggregator.CloseKafkaProducer()
 
     // aggregator 시작
-    eventsChan := mgr.EventsChan() // <-chan []byte
-    aggregator.StartAggregator(eventsChan, 2) 
+    //eventsChan := mgr.EventsChan() // <-chan []byte
+    //aggregator.StartAggregator(eventsChan, 2) 
     // "2" → worker 고루틴 개수 예시 (또는 원하는 숫자)
 
     // 시그널 채널 생성
