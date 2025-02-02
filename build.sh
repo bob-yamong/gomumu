@@ -3,7 +3,7 @@
 set -e
 
 OPERATOR_IMG="anseunghyeon/crd-pod-watcher:latest"
-APP_IMG="anseunghyeon/yamong-test-1:v1.0.1"
+APP_IMG="anseunghyeon/yamong-test-1:v1.0.3"
 
 handle_error() {
     echo "Error: $1"
@@ -15,6 +15,8 @@ echo "=== Cleaning up existing resources ==="
 kubectl delete pod yamong || true
 # 기존 이미지 삭제
 docker rmi ${APP_IMG} || true
+# 기존 오퍼레이터 삭제
+
 
 echo "=== Starting build and deployment process ==="
 make clean

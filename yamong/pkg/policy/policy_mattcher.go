@@ -4,6 +4,7 @@ import (
     "fmt"
     "log"
     "regexp"
+    "strings"
 
     "k8s.io/apimachinery/pkg/runtime"
     "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -27,16 +28,17 @@ func InitPolicyMatching(n string, f *PolicyFeeder) {
     // Pod 변경 이벤트 핸들러
     container.GetGlobalLister().Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
         AddFunc: func(obj interface{}) {
+            log.Printf("PodDetail Add event received")
             pd, err := convertToPodDetail(obj)
             if err != nil {
                 log.Printf("Pod Add: convert error: %v", err)
                 return
             }
-            if pd.Spec.NodeName == nodeName {
-                matchPodToPolicies(pd)
-            }
+            log.Printf("Processing new pod: %s/%s", pd.Spec.Namespace, pd.Spec.PodName)
+            matchPodToPolicies(pd)
         },
         UpdateFunc: func(oldObj, newObj interface{}) {
+            log.Printf("PodDetail Update event received")
             oldPd, err := convertToPodDetail(oldObj)
             if err != nil {
                 log.Printf("Pod Update: convert old error: %v", err)
@@ -47,26 +49,28 @@ func InitPolicyMatching(n string, f *PolicyFeeder) {
                 log.Printf("Pod Update: convert new error: %v", err)
                 return
             }
-            
-            if oldPd.Spec.NodeName == nodeName {
-                // 이전 Pod의 컨테이너들 삭제
-                removePodContainers(oldPd)
-            }
-            
-            if newPd.Spec.NodeName == nodeName {
-                // 새로운 Pod의 컨테이너들 매칭
-                matchPodToPolicies(newPd)
-            }
+            log.Printf("Processing updated pod: %s/%s", newPd.Spec.Namespace, newPd.Spec.PodName)
+            removePodContainers(oldPd)
+            matchPodToPolicies(newPd)
         },
         DeleteFunc: func(obj interface{}) {
+            log.Printf("PodDetail Delete event received")
             pd, err := convertToPodDetail(obj)
             if err != nil {
-                log.Printf("Pod Delete: convert error: %v", err)
-                return
+                // DeleteFunc에서는 캐시된 객체가 삭제된 상태일 수 있으므로 다른 방식으로 처리
+                // DeletedFinalStateUnknown 타입 체크
+                if deletedState, ok := obj.(cache.DeletedFinalStateUnknown); ok {
+                    if pd, err = convertToPodDetail(deletedState.Obj); err != nil {
+                        log.Printf("Pod Delete: failed to convert deleted state: %v", err)
+                        return
+                    }
+                } else {
+                    log.Printf("Pod Delete: convert error: %v", err)
+                    return
+                }
             }
-            if pd.Spec.NodeName == nodeName {
-                removePodContainers(pd)
-            }
+            log.Printf("Processing deleted pod: %s/%s", pd.Spec.Namespace, pd.Spec.PodName)
+            removePodContainers(pd)
         },
     })
 
@@ -113,13 +117,21 @@ func InitPolicyMatching(n string, f *PolicyFeeder) {
 func removePodContainers(pd *common.PodDetail) {
     for _, container := range pd.Spec.Containers {
         if container.ContainerID == "" {
+            log.Printf("Skipping container with empty ID in pod %s/%s", pd.Spec.Namespace, pd.Spec.PodName)
             continue
         }
-        matchStore.RemoveContainer(container.ContainerID)
+        containerID := parseContainerdID(container.ContainerID)
+        log.Printf("Removing container %s (parsed from %s) from pod %s/%s", containerID, container.ContainerID, pd.Spec.Namespace, pd.Spec.PodName)
+        matchStore.RemoveContainer(containerID)
     }
 }
 
 func matchPodToPolicies(pd *common.PodDetail) {
+    // 현재 노드의 Pod만 처리
+    if pd.Spec.NodeName != nodeName {
+        return
+    }
+
     policies, err := GetGlobalPolicyLister().GetPolicies()
     if err != nil {
         log.Printf("Failed to get policies: %v", err)
@@ -132,19 +144,24 @@ func matchPodToPolicies(pd *common.PodDetail) {
             continue
         }
 
-        matchedPolicies := []string{}
+        // containerd ID 파싱
+        containerID := parseContainerdID(container.ContainerID)
 
+        matchedPolicies := []string{}
+        
+        // 정책 매칭
         for _, policy := range policies {
             for _, policyContainer := range policy.Spec.Containers {
-                if matched, _ := regexp.MatchString(policyContainer.ContainerName, container.ContainerName); matched {
+                if matched, err := regexp.MatchString(policyContainer.ContainerName, container.ContainerName); err == nil && matched {
                     matchedPolicies = append(matchedPolicies, policy.Name)
-                    log.Printf("Container '%s' matches policy '%s'", container.ContainerID, policy.Name)
+                    log.Printf("Container '%s' matches policy '%s'", containerID, policy.Name)
+                    break // 하나의 정책에서 매칭되면 다음 컨테이너 패턴은 확인할 필요 없음
                 }
             }
         }
 
-        // 매칭 정보 업데이트 (ContainerID를 키로 사용)
-        matchStore.UpdateMatch(container.ContainerID, matchedPolicies)
+        // 매칭 정보 업데이트
+        matchStore.UpdateMatch(containerID, matchedPolicies)
     }
 }
 
@@ -156,17 +173,16 @@ func matchPolicyToAllPods(policy *common.Policy) {
     }
 
     for _, pod := range pods {
-        if pod.Spec.NodeName != nodeName {
-            continue
-        }
+        
         for _, container := range pod.Spec.Containers {
-            // ContainerID가 없는 경우 스킵
             if container.ContainerID == "" {
                 continue
             }
-            
+
+            containerID := parseContainerdID(container.ContainerID)
+
             // 현재 매칭 정보 가져오기
-            currentMatch := matchStore.GetMatch(container.ContainerID)
+            currentMatch := matchStore.GetMatch(containerID)
             matchedPolicies := []string{}
             if currentMatch != nil {
                 matchedPolicies = currentMatch.PolicyKeys
@@ -174,15 +190,17 @@ func matchPolicyToAllPods(policy *common.Policy) {
 
             // 현재 정책에 대한 매칭 확인
             for _, policyContainer := range policy.Spec.Containers {
-                if matched, _ := regexp.MatchString(policyContainer.ContainerName, container.ContainerName); matched {
+                if matched, err := regexp.MatchString(policyContainer.ContainerName, container.ContainerName); err == nil && matched {
                     if !contains(matchedPolicies, policy.Name) {
                         matchedPolicies = append(matchedPolicies, policy.Name)
+                        log.Printf("Container '%s' matches policy '%s'", containerID, policy.Name)
                     }
+                    break
                 }
             }
 
             // 매칭 정보 업데이트
-            matchStore.UpdateMatch(container.ContainerID, matchedPolicies)
+            matchStore.UpdateMatch(containerID, matchedPolicies)
         }
     }
 }
@@ -214,4 +232,12 @@ func convertToPolicy(obj interface{}) (*common.Policy, error) {
 	pol := &common.Policy{}
 	err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.UnstructuredContent(), pol)
 	return pol, err
+}
+
+func parseContainerdID(s string) string {
+    const prefix = "containerd://"
+    if strings.HasPrefix(s, prefix) {
+        return strings.TrimPrefix(s, prefix)
+    }
+    return s
 }
