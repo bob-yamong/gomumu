@@ -22,12 +22,12 @@ func InitDefaultTPPolicy(syscallMap *ebpf.Map) error {
     }
 
     key := PolicyKey{
-        PidNsID: 4026532669,
-        MntNsID: 4026532666,
+        PidNsID: 4026532780,
+        MntNsID: 4026532777,
     }
 
     value := TPPolicyValue{
-        Syscalls: [MAX_SYSCALLS]uint32{9, 10, 11, 12, 13, 14},    
+        Syscalls: [MAX_SYSCALLS]uint32{0},    
     }
 
     if err := syscallMap.Put(key, value); err != nil {

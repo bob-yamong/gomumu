@@ -21,7 +21,6 @@ type CurrentTask struct {
     Uid          uint32
     Gid          uint32
     Comm         [16]byte
-    Syscall      [16]byte
 }
 
 // EventT: eBPF의 struct event_t와 동일한 레이아웃

@@ -38,8 +38,8 @@ static __always_inline struct current_task init_context(__s32 syscall_nr, struct
     
     ct.syscall_nr = syscall_nr;
     ct.cgroup_id = bpf_get_current_cgroup_id();
-    ct.pid_namespace = BPF_CORE_READ(cur_task, nsproxy, pid_ns_for_children, ns.inum);
-    ct.mnt_namespace = BPF_CORE_READ(cur_task, nsproxy, mnt_ns, ns.inum);
+    ct.pid_ns_id = BPF_CORE_READ(cur_task, nsproxy, pid_ns_for_children, ns.inum);
+    ct.mnt_ns_id = BPF_CORE_READ(cur_task, nsproxy, mnt_ns, ns.inum);
     ct.ppid = BPF_CORE_READ(cur_task, real_parent, tgid);
     ct.pid = pid_tgid >> 32;
     ct.tid = (__u32)pid_tgid;

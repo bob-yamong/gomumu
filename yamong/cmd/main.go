@@ -9,7 +9,6 @@ import (
 	// Change if your actual module path differs:
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
-	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
 )
 
 func main() {
@@ -27,15 +26,15 @@ func main() {
 	}
 	defer tMgr.Close()
 
-	// 3. Populate the syscall map (if present)
-	if tMgr.Objs().SyscallMap != nil {
-		if err := syscalls.PopulateSyscallMap(tMgr.Objs().SyscallMap); err != nil {
-			log.Fatalf("Failed to populate syscall map: %v", err)
-		}
-		log.Println("Populated syscall_map with known syscalls.")
-	} else {
-		log.Println("Warning: SyscallMap is nil, skipping population.")
-	}
+	// // 3. Populate the syscall map (if present)
+	// if tMgr.Objs().SyscallMap != nil {
+	// 	if err := syscalls.PopulateSyscallMap(tMgr.Objs().SyscallMap); err != nil {
+	// 		log.Fatalf("Failed to populate syscall map: %v", err)
+	// 	}
+	// 	log.Println("Populated syscall_map with known syscalls.")
+	// } else {
+	// 	log.Println("Warning: SyscallMap is nil, skipping population.")
+	// }
 
 	// 4. Start aggregator for tracepoint events
 	tracepointChan  := tMgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
