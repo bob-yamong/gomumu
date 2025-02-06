@@ -1,5 +1,5 @@
-#ifndef STRUCT_H
-#define STRUCT_H
+#ifndef TP_BPF_H
+#define TP_BPF_H
 
 struct current_task  {
     __u64 count;
@@ -14,7 +14,6 @@ struct current_task  {
     __u32 uid;
     __u32 gid;
     __u8 comm[16];
-    __u8 syscall[16];
 };
 
 struct event_t {
@@ -38,6 +37,11 @@ struct event_t {
     __u16 port;
     __u16 addr_family;
     __u8 ipv6_addr[16];
+};
+
+struct policy_key {
+    __u32 pid_ns_id;
+    __u32 mnt_ns_id;
 };
 
 #endif
