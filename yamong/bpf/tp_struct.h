@@ -1,6 +1,8 @@
 #ifndef TP_BPF_H
 #define TP_BPF_H
 
+#define MAX_SYSCALLS 64
+
 struct current_task  {
     __u64 count;
     __u64 timestamp;
@@ -42,6 +44,10 @@ struct event_t {
 struct policy_key {
     __u32 pid_ns_id;
     __u32 mnt_ns_id;
+};
+
+struct policy_value {
+    __u32 syscall_ids[MAX_SYSCALLS];
 };
 
 #endif
