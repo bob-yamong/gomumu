@@ -133,9 +133,9 @@ int BPF_PROG(file_open, struct file *file)
 {   
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    // if (!should_monitor(task, POLICY_FILE)) {
-    //     return 0;
-    // }
+    if (!should_monitor(task, POLICY_FILE)) {
+        return 0;
+    }
 
     bpf_printk("lsm_hook: file: file_open\n");
 
@@ -404,9 +404,9 @@ int BPF_PROG(socket_connect, struct socket *sock, struct sockaddr *address,
 
 	struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    // if (!should_monitor(task, POLICY_NETWORK)) {
-    //     return 0;
-    // }
+    if (!should_monitor(task, POLICY_NETWORK)) {
+        return 0;
+    }
 
     bpf_printk("lsm_hook: network: socket_connect\n");
 
