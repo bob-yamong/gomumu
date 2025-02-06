@@ -3,6 +3,7 @@ package eBPF
 import (
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/cilium/ebpf"
@@ -74,7 +75,6 @@ type LSMEnforcementManager struct {
     objs   *enforcementObjects
     links  []link.Link
     ring   *ringbuf.Reader
-    // events chan model.Event
     events chan []byte
     quit   chan struct{}
 }
@@ -229,6 +229,7 @@ func (m *LSMEnforcementManager) Close() error {
     // eBPF objects 닫기
     if err := m.objs.Close(); err != nil {
         errs = append(errs, fmt.Errorf("objects close error: %w", err))
+        log.Printf("failed to close objects: %v", err)
     }
 
     // return errors.Join(errs...)
