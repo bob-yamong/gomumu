@@ -1,7 +1,10 @@
 package policy
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
+	"unsafe"
 
 	"github.com/cilium/ebpf"
 )
@@ -57,6 +60,7 @@ type NetworkPolicy struct {
     SubnetMask  uint32
     Port        uint16
     Protocol    uint8
+    _           [1]byte // padding
     Uid         [MAX_UID_LIST]int32
     Flags       uint32
 }
@@ -67,6 +71,13 @@ type ProcessPolicy struct {
     Flags uint32
 }
 
+func marshalLSMPolicyValue(value LSMPolicyValue) ([]byte, error) {
+    buf := new(bytes.Buffer)
+    if err := binary.Write(buf, binary.LittleEndian, value); err != nil {
+        return nil, err
+    }
+    return buf.Bytes(), nil
+}
 
 // InitDefaultLSMPolicy: 예시로 policyMap에 임의 정책 넣기
 func InitDefaultLSMPolicy(policyMap *ebpf.Map) error {
@@ -95,7 +106,14 @@ func InitDefaultLSMPolicy(policyMap *ebpf.Map) error {
         Source: [MAX_PATH_LENGTH]byte{},
     }
 
+    marshaledValue, err := marshalLSMPolicyValue(value)
+    if err != nil {
+        return fmt.Errorf("failed to marshal LSMPolicyValue: %w", err)
+    }
+
     if err := policyMap.Put(key, value); err != nil {
+        fmt.Println("Size of LSMPolicyValue:", unsafe.Sizeof(value))
+        fmt.Println("Marshaled size:", len(marshaledValue))
         return fmt.Errorf("policy map put failed: %w", err)
     }
     return nil
