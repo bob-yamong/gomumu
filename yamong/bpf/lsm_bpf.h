@@ -1,5 +1,5 @@
-#ifndef LSM_MAP_H
-#define LSM_MAP_H
+#ifndef LSM_BPF_H
+#define LSM_BPF_H
 
 #include <bpf/bpf_core_read.h>
 #include <bpf/bpf_helpers.h>
@@ -61,17 +61,17 @@ static __always_inline int should_monitor(struct task_struct *task, enum policy_
 
     switch (type) {
         case POLICY_FILE: {
-            bpf_printk("file policy num:%d from pid_ns_id: %u, mnt_ns_id: %u\n", value->num_file_policies, key.pid_ns_id, key.mnt_ns_id);
+            // bpf_printk("file policy num:%d from pid_ns_id: %u, mnt_ns_id: %u\n", value->num_file_policies, key.pid_ns_id, key.mnt_ns_id);
             if (value->num_file_policies > 0) return 1;
             break;
         }
         case POLICY_NETWORK: {
-            bpf_printk("network policy num:%d from pid_ns_id: %u, mnt_ns_id: %u\n", value->num_network_policies, key.pid_ns_id, key.mnt_ns_id);
+            // bpf_printk("network policy num:%d from pid_ns_id: %u, mnt_ns_id: %u\n", value->num_network_policies, key.pid_ns_id, key.mnt_ns_id);
             if (value->num_network_policies > 0) return 1;
             break;
         }
         case POLICY_PROCESS: {
-            bpf_printk("process policy num:%d from pid_ns_id: %u, mnt_ns_id: %u\n", value->num_process_policies, key.pid_ns_id, key.mnt_ns_id);
+            // bpf_printk("process policy num:%d from pid_ns_id: %u, mnt_ns_id: %u\n", value->num_process_policies, key.pid_ns_id, key.mnt_ns_id);
             if (value->num_process_policies > 0) return 1;
             break;
         }
