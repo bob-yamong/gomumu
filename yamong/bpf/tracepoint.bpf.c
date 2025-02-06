@@ -19,7 +19,26 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
 
     struct current_task ct = init_context(BPF_CORE_READ(ctx, id), task);
     // bpf_printk("syscall: %d\n", ct.syscall_nr);
+
+    struct policy_key key = {};
     
+    key.pid_ns_id = BPF_CORE_READ(task, nsproxy, pid_ns_for_children, ns.inum);
+    key.mnt_ns_id = BPF_CORE_READ(task, nsproxy, mnt_ns, ns.inum);
+    
+    struct policy_value *value = bpf_map_lookup_elem(&syscall_map, &key);
+
+    if (value) {
+        for (int i = 0; i < MAX_SYSCALLS; i++) {
+            if (value->syscall_ids[i] == ct.syscall_nr) {
+                break;
+            }
+            if (i == MAX_SYSCALLS - 1) {
+                return 0;
+            }
+        }
+    } else {
+        return 0;
+    }
 
     struct event_t *e = ring_buffer(ct);
     if (!e) {

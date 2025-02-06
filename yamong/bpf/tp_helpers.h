@@ -12,7 +12,7 @@ struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 1024);
     __type(key, struct policy_key);
-    __type(value, __u32[64]);
+    __type(value, struct policy_value);
 } syscall_map SEC(".maps");
 
 struct {
