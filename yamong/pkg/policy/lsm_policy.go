@@ -9,7 +9,7 @@ import (
 const (
     MAX_PATH_LENGTH            = 256
     MAX_UID_LIST               = 30
-    MAX_POLICIES_PER_CONTAINER = 32
+    MAX_POLICIES_PER_CONTAINER = 64
 
     // Bitmask flags
     POLICY_AUDIT     = 1 << 27
@@ -36,40 +36,37 @@ const (
     POLICY_PROC_SETUID = 1 << 14
 )
 
-type FilePolicy struct {
-    Path  [MAX_PATH_LENGTH]byte
-    UID   [MAX_UID_LIST]int32
-    Flags uint32
-}
-
-type NetworkPolicy struct {
-    IP         uint32
-    SubnetMask uint32
-    Port       uint16
-    Protocol   uint8
-    _          [1]byte // padding
-    UID        [MAX_UID_LIST]int32
-    Flags      uint32
-}
-
-type ProcessPolicy struct {
-    Comm  [16]byte
-    UID   [MAX_UID_LIST]int32
-    Flags uint32
-}
-
-// LSMPolicyValue: 한 컨테이너(Pid/Mnt NS)에 대한 LSM 정책
 type LSMPolicyValue struct {
     NumFilePolicies    uint32
     NumNetworkPolicies uint32
     NumProcessPolicies uint32
-
-    FilePolicies    [MAX_POLICIES_PER_CONTAINER]FilePolicy
-    NetworkPolicies [MAX_POLICIES_PER_CONTAINER]NetworkPolicy
-    ProcessPolicies [MAX_POLICIES_PER_CONTAINER]ProcessPolicy
-
-    Source [MAX_PATH_LENGTH]byte
+    FilePolicies       [MAX_POLICIES_PER_CONTAINER]FilePolicy
+    NetworkPolicies    [MAX_POLICIES_PER_CONTAINER]NetworkPolicy
+    ProcessPolicies    [MAX_POLICIES_PER_CONTAINER]ProcessPolicy
+    Source             [MAX_PATH_LENGTH]byte
 }
+
+type FilePolicy struct {
+    Path  [MAX_PATH_LENGTH]byte
+    Uid   [MAX_UID_LIST]int32
+    Flags uint32
+}
+
+type NetworkPolicy struct {
+    IP          uint32
+    SubnetMask  uint32
+    Port        uint16
+    Protocol    uint8
+    Uid         [MAX_UID_LIST]int32
+    Flags       uint32
+}
+
+type ProcessPolicy struct {
+    Comm  [16]byte
+    Uid   [MAX_UID_LIST]int32
+    Flags uint32
+}
+
 
 // InitDefaultLSMPolicy: 예시로 policyMap에 임의 정책 넣기
 func InitDefaultLSMPolicy(policyMap *ebpf.Map) error {
