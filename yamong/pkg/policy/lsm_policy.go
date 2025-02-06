@@ -78,8 +78,8 @@ func InitDefaultLSMPolicy(policyMap *ebpf.Map) error {
     }
 
     key := PolicyKey{
-        PidNsID: 4026532669,
-        MntNsID: 4026532666,
+        PidNsID: 4026532780,
+        MntNsID: 4026532777,
     }
     netPol := NetworkPolicy{
         IP:    0x01010101, // 1.1.1.1
@@ -87,8 +87,15 @@ func InitDefaultLSMPolicy(policyMap *ebpf.Map) error {
     }
 
     value := LSMPolicyValue{
+        NumFilePolicies:    0,
         NumNetworkPolicies: 1,
+        NumProcessPolicies: 0,
+
+        FilePolicies:    [MAX_POLICIES_PER_CONTAINER]FilePolicy{},
         NetworkPolicies:    [MAX_POLICIES_PER_CONTAINER]NetworkPolicy{netPol},
+        ProcessPolicies: [MAX_POLICIES_PER_CONTAINER]ProcessPolicy{},
+
+        Source: [MAX_PATH_LENGTH]byte{},
     }
 
     if err := policyMap.Put(key, value); err != nil {

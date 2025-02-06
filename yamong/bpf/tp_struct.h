@@ -8,8 +8,8 @@ struct current_task  {
     __u64 timestamp;
     __s32 syscall_nr;
     __u64 cgroup_id;
-    __u32 pid_namespace;
-    __u32 mnt_namespace;
+    __u32 pid_ns_id;
+    __u32 mnt_ns_id;
     __u32 ppid;
     __u32 pid;
     __u32 tid;
