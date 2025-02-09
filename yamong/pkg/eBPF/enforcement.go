@@ -3,6 +3,7 @@ package eBPF
 import (
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/cilium/ebpf"
@@ -74,7 +75,6 @@ type LSMEnforcementManager struct {
     objs   *enforcementObjects
     links  []link.Link
     ring   *ringbuf.Reader
-    // events chan model.Event
     events chan []byte
     quit   chan struct{}
 }
@@ -175,43 +175,6 @@ func attachLSMPrograms(objs *enforcementObjects) ([]link.Link, error) {
     return links, nil
 }
 
-// // eventLoop: ringbuf 읽어서 m.events 채널로 전달
-// func (m *LSMEnforcementManager) eventLoop() {
-//     defer close(m.events)
-
-//     for {
-//         select {
-//         case <-m.quit:
-//             return
-//         default:
-//             // ringbuf Poll
-//             m.ring.SetDeadline(time.Now().Add(100 * time.Millisecond))
-//             rec, err := m.ring.Read()
-//             if err != nil {
-//                 if errors.Is(err, ringbuf.ErrClosed) {
-//                     return
-//                 }
-//                 // EAGAIN 등
-//                 continue
-//             }
-
-//             // 이 이벤트를 Go struct로 언마샬
-//             var evt model.Event
-//             if err := binary.Read(bytes.NewReader(rec.RawSample), binary.LittleEndian, &evt); err != nil {
-//                 log.Printf("Event parsing error: %v", err)
-//                 continue
-//             }
-
-//             // 채널로 전달
-//             select {
-//             case m.events <- evt:
-//             case <-m.quit:
-//                 return
-//             }
-//         }
-//     }
-// }
-
 func (m *LSMEnforcementManager) eventLoop() {
     defer close(m.events)
 
@@ -241,11 +204,6 @@ func (m *LSMEnforcementManager) eventLoop() {
     }
 }
 
-// // EventsChan: 외부에서 이벤트 구독
-// func (m *LSMEnforcementManager) EventsChan() <-chan model.Event {
-//     return m.events
-// }
-
 func (m *LSMEnforcementManager) EventsChan() <-chan []byte {
     return m.events
 }
@@ -271,6 +229,7 @@ func (m *LSMEnforcementManager) Close() error {
     // eBPF objects 닫기
     if err := m.objs.Close(); err != nil {
         errs = append(errs, fmt.Errorf("objects close error: %w", err))
+        log.Printf("failed to close objects: %v", err)
     }
 
     // return errors.Join(errs...)

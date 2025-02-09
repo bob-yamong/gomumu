@@ -7,6 +7,12 @@ bash ./scripts/lsm-config.sh
 bash ./scripts/install-dependencies.sh
 ```
 
+## How to Run
+
+```sh
+sudo go run ./yamong/cmd/main.go
+```
+
 ## Directory Structure
 
 ```sh
@@ -25,8 +31,8 @@ gomumu
     │   ├── lsm_bpf.h
     │   ├── lsm_policy.h
     │   ├── Makefile
-    │   ├── map.h
-    │   ├── struct.h
+    │   ├── tp_struct.h
+    │   ├── tp_helpers.h
     │   ├── tracepoint.bpf.c
     │   └── vmlinux
     │       ├── arm
@@ -63,6 +69,8 @@ gomumu
     │   ├── policy
     │   │   ├── inotifier.go
     │   │   ├── loader.go
+    │   │   ├── container.go
+    │   │   ├── tp_policy.go
     │   │   └── lsm_policy.go
     │   ├── ringbuf
     │   │   ├── aggregator
@@ -95,24 +103,35 @@ gomumu
 
 ## How to Build bpf.c
 
-~~``go generate ./...` 를 통해 bpf.c 코드 빌드~~
+1. `yamong/pkg/eBPF`안에 `build` 디렉토리 생성
+2. `yamong/bpf`에서 make를 통해 bpf.c 코드 빌드
 
-1. `yamong/bpf`에서 make를 통해 bpf.c 코드 빌드
-1. ~~안돌아가는 코드 그냥 다 주석처리 되어있음(타입 안에 포인터 사용 -> 내부 필드가 포인터면 안됨, 구조체 바꾸면 될지도?)~~
+```sh
+eBPF
+├── build
+│   ├── enforcement.bpf.o
+│   └── tracepoint.bpf.o
+├── enforcement.go
+├── generate.go
+└── tracepoint.go
+```
 
-## Debug Guide
+## BPF Debug Guide
 
 1. Check if the bpf program is loaded
+
    ```sh
    sudo bpftool prog show
    ```
 
 2. Check if the bpf program is attached
+
    ```sh
     sudo bpftool prog list
-    ```
+   ```
 
 3. Check if the bpf program is running
+
    ```sh
    sudo bpftool prog tracelog -p <prog_id>
    ```
@@ -120,10 +139,10 @@ gomumu
 4. Check map entries
    ```sh
     sudo bpftool map show
-    ```
-    ```sh
-    sudo bpftool map dump id <map_id>
-    ```
-    ```sh
-    sudo bpftool map dump id <map_id> key <key>
-    ```
+   ```
+   ```sh
+   sudo bpftool map dump id <map_id>
+   ```
+   ```sh
+   sudo bpftool map dump id <map_id> key <key>
+   ```
