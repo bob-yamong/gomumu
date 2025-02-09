@@ -22,8 +22,8 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
 
     struct policy_key key = {};
     
-    key.pid_ns_id = BPF_CORE_READ(task, nsproxy, pid_ns_for_children, ns.inum);
-    key.mnt_ns_id = BPF_CORE_READ(task, nsproxy, mnt_ns, ns.inum);
+    key.pid_ns_id = ct.pid_ns_id;
+    key.mnt_ns_id = ct.mnt_ns_id;
     
     struct policy_value *value = bpf_map_lookup_elem(&syscall_map, &key);
 
