@@ -4,6 +4,7 @@
 
 ```sh
 bash ./scripts/lsm-config.sh
+sudo reboot
 bash ./scripts/install-dependencies.sh
 ```
 
