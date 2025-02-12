@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	MAX_SYSCALLS = 64
+	NUM_SYSCALLS = 512
 )
 
 // TPPolicyValue: 한 컨테이너(Pid/Mnt NS)에 대한 모니터링 할 시스템 콜 정책
@@ -27,7 +27,7 @@ func InitDefaultTPPolicy(syscallMap *ebpf.Map) error {
     }
 
     value := TPPolicyValue{
-        Syscalls: [MAX_SYSCALLS]uint32{0},    
+        Syscalls: [NUM_SYSCALLS]uint32{0},    
     }
 
     if err := syscallMap.Put(key, value); err != nil {

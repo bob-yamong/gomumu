@@ -1,7 +1,7 @@
 #ifndef TP_BPF_H
 #define TP_BPF_H
 
-#define MAX_SYSCALLS 64
+#define NUM_SYSCALLS 512
 
 struct current_task  {
     __u64 count;
@@ -47,7 +47,7 @@ struct policy_key {
 };
 
 struct policy_value {
-    __u32 syscall_ids[MAX_SYSCALLS];
+    __u32 syscall_ids[NUM_SYSCALLS];
 };
 
 #endif
