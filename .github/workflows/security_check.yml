@@ -32,7 +32,7 @@ jobs:
           version: v1
     
       - name: Generate SBOM
-        run: cyclonedx-gomod app -licenses -output bom.xml -main yamong/cmd/main
+        run: cyclonedx-gomod app -licenses -output bom.xml
 
       - name: Run Gosec Security Scanner
         uses: securego/gosec@master
