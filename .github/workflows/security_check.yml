@@ -36,12 +36,11 @@ jobs:
         with:
           args: '-no-fail -fmt=json -out results.json ./...'
 
-      - name: Read gosec results
-        id: gosec_results
+      # 이 단계에서는 결과를 출력만 할 뿐, $GITHUB_OUTPUT에 저장하지 않습니다.
+      - name: Display gosec results
         run: |
           echo "Gosec results:"
           cat results.json
-          echo "results=$(cat results.json)" >> $GITHUB_OUTPUT
 
       - name: Format Gosec results to Markdown
         id: format_markdown
