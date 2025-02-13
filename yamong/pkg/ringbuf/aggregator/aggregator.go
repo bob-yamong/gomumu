@@ -49,7 +49,7 @@ func tpAggregatorWorker(
             }
             evt, err := model.ParseTPEvent(data)
             if err != nil {
-                log.Printf("[Worker %d] parse error: %v", workerID, err)
+                log.Printf("[TP Worker %d] parse error: %v", workerID, err)
                 continue
             }
             batch = append(batch, evt)
