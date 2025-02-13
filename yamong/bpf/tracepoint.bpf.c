@@ -27,16 +27,7 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
     
     struct policy_value *value = bpf_map_lookup_elem(&syscall_map, &key);
 
-    if (value) {
-        for (int i = 0; i < MAX_SYSCALLS; i++) {
-            if (value->syscall_ids[i] == ct.syscall_nr) {
-                break;
-            }
-            if (i == MAX_SYSCALLS - 1) {
-                return 0;
-            }
-        }
-    } else {
+    if (value->syscall_ids[ct.syscall_nr] == 0) {
         return 0;
     }
 
