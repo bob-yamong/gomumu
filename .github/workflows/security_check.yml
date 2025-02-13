@@ -18,6 +18,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        
+      - name: Set up Go
+        uses: actions/setup-go@v3
+        with:
+          go-version: '1.19'
       
       - id: commit
         uses: prompt/actions-commit-hash@v3
@@ -26,23 +31,36 @@ jobs:
         id: current-time
         run: echo "timestamp=$(TZ='Asia/Seoul' date '+%Y-%m-%d %H:%M')" >> $GITHUB_OUTPUT
 
-      - name: Run Gosec Security Scanner
-        uses: securego/gosec@master
+      - name: Install gosec
+        run: go install github.com/securego/gosec/v2/cmd/gosec@latest
+
+      - name: Run gosec analysis in JSON format
+        id: gosec
+        run: |
+          result=$(gosec -fmt=json ./...)
+          echo "result<<EOF" >> $GITHUB_OUTPUT
+          echo "$result" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Comment PR with gosec analysis JSON
+        uses: peter-evans/create-or-update-comment@v3
         with:
-          # we let the report trigger content trigger a failure using the GitHub Security features.
-          args: '-no-fail -fmt sarif -out results.sarif ./...'
-          
-      - name: Upload SARIF file
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          # Path to SARIF file relative to the root of the repository
-          sarif_file: results.sarif
+          token: ${{ secrets.GITHUB_TOKEN }}
+          issue-number: ${{ github.event.pull_request.number }}
+          body: |
+            ## Gosec Analysis Results (JSON Output: ${{steps.commit.outputs.short}})
+            <details>
+              <summary>Click to expand</summary>
+              
+              ```json
+              ${{ steps.gosec.outputs.result }}
+              ```
+            </details>          
         
       - name: Download cyclonedx-gomod
         uses: CycloneDX/gh-gomod-generate-sbom@v2
         with:
           version: v1
-    
       
       - name: Generate SBOM
         run: |
@@ -51,7 +69,6 @@ jobs:
             cyclonedx-gomod app -licenses -output bom.xml -main yamong/cmd/main.go
         working-directory: ${{ github.workspace }} # 작업 디렉토리 명시적 설정
 
-          
       - name: Uplaod dtrack
         uses: DependencyTrack/gh-upload-sbom@v3
         continue-on-error: true
