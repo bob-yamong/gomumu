@@ -36,6 +36,13 @@ jobs:
         with:
           args: '-no-fail -fmt=json -out results.json ./...'
 
+      - name: Read gosec results
+        id: gosec_results
+        run: |
+          echo "Gosec results:"
+          cat results.json
+          echo "results=$(cat results.json)" >> $GITHUB_OUTPUT
+
       - name: Format Gosec results to Markdown
         id: format_markdown
         run: |
@@ -78,7 +85,6 @@ jobs:
               for file, errors in golang_errors.items():
                   report.append("### File: `{}`".format(file))
                   for error in errors:
-                      # 에러가 dict 형태인 경우
                       if isinstance(error, dict):
                           line = error.get("line", "N/A")
                           col = error.get("column", "N/A")
@@ -90,12 +96,43 @@ jobs:
           else:
               report.append("## ✅ No Golang Errors Found")
           
+          # Issues 섹션 추가
+          issues = data.get("Issues", [])
+          if issues:
+              report.append("## 🚨 Security Issues")
+              report.append("")
+              for idx, issue in enumerate(issues, 1):
+                  report.append(f"### Issue {idx}: {issue.get('rule_id', 'N/A')}")
+                  report.append("")
+                  report.append("| Field | Detail |")
+                  report.append("| --- | --- |")
+                  report.append(f"| **Severity** | {issue.get('severity', 'N/A')} |")
+                  report.append(f"| **Confidence** | {issue.get('confidence', 'N/A')} |")
+                  cwe = issue.get('cwe', {})
+                  if cwe:
+                      cwe_id = cwe.get('id', 'N/A')
+                      cwe_url = cwe.get('url', '')
+                      report.append(f"| **CWE** | [{cwe_id}]({cwe_url}) |")
+                  report.append(f"| **Rule** | {issue.get('rule_id', 'N/A')} |")
+                  report.append(f"| **Details** | {issue.get('details', 'N/A')} |")
+                  report.append(f"| **File** | {issue.get('file', 'N/A')} |")
+                  report.append(f"| **Line** | {issue.get('line', 'N/A')} |")
+                  report.append(f"| **Column** | {issue.get('column', 'N/A')} |")
+                  report.append("")
+                  report.append("**Code Snippet:**")
+                  report.append("```")
+                  report.append(issue.get('code', ''))
+                  report.append("```")
+                  report.append("")
+          else:
+              report.append("## ✅ No Security Issues Found")
+          
           # Markdown 파일로 저장
           with open("gosec-report.md", "w") as f:
               f.write("\n".join(report))
           EOF
-      
-      - name: Comment Gosec Report on Pull Request
+
+      - name: Comment PR with Gosec Analysis Results
         if: ${{ github.event_name == 'pull_request' }}
         uses: actions/github-script@v6
         with:
@@ -112,28 +149,3 @@ jobs:
               issue_number: prNumber,
               body: comment
             });
-      
-      - name: Download cyclonedx-gomod
-        uses: CycloneDX/gh-gomod-generate-sbom@v2
-        with:
-          version: v1
-      
-      - name: Generate SBOM
-        run: |
-          go mod tidy
-          go mod download
-          cyclonedx-gomod app -licenses -output bom.xml -main yamong/cmd/main.go
-        working-directory: ${{ github.workspace }}
-      
-      - name: Uplaod dtrack
-        uses: DependencyTrack/gh-upload-sbom@v3
-        continue-on-error: true
-        with:
-          protocol: ${{ secrets.DEPENDENCYTRACK_PROTOCOL }}
-          serverHostname: ${{ secrets.DEPENDENCYTRACK_HOSTNAME }}
-          port: ${{ secrets.DEPENDENCYTRACK_PORT }}
-          apiKey: ${{ secrets.DEPENDENCYTRACK_APIKEY }}
-          projectName: ${{ github.event.repository.name }}
-          projectVersion: ${{ steps.commit.outputs.short }}
-          bomFilename: "bom.xml"
-          autoCreate: true
