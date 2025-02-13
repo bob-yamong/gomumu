@@ -14,7 +14,7 @@ jobs:
       issues: write
       pull-requests: write
       security-events: write 
-    
+      
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,28 +36,83 @@ jobs:
         with:
           args: '-no-fail -fmt=json -out results.json ./...'
 
-      - name: Read gosec results
-        id: gosec_results
+      - name: Format Gosec results to Markdown
+        id: format_markdown
         run: |
-          echo "Gosec results:"
-          cat results.json
-          echo "results=$(cat results.json)" >> $GITHUB_OUTPUT
-
-      - name: Comment PR with Gosec Analysis Results
-        uses: peter-evans/create-or-update-comment@v3
+          python3 << 'EOF'
+          import json, datetime
+          
+          # results.json 파일 읽기
+          with open("results.json", "r") as f:
+              data = json.load(f)
+          
+          report = []
+          report.append("# 🔒 Gosec Security Scan Report")
+          report.append("")
+          report.append("Generated on: " + datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))
+          report.append("")
+          
+          # 전체 통계 출력 (Stats)
+          stats = data.get("Stats", {})
+          if stats:
+              report.append("## 📊 Overall Statistics")
+              report.append("")
+              report.append("| Metric | Value |")
+              report.append("| --- | --- |")
+              report.append("| Total Files | {} |".format(stats.get("files", "N/A")))
+              report.append("| Total Lines | {} |".format(stats.get("lines", "N/A")))
+              report.append("| NoSec Directives | {} |".format(stats.get("nosec", "N/A")))
+              report.append("| Issues Found | {} |".format(stats.get("found", "N/A")))
+              report.append("")
+          
+          # Gosec 버전 출력
+          gosec_version = data.get("GosecVersion", "N/A")
+          report.append("**Gosec Version:** " + gosec_version)
+          report.append("")
+          
+          # Golang errors 섹션 (파일별 에러 내역)
+          golang_errors = data.get("Golang errors", {})
+          if golang_errors:
+              report.append("## 🚨 Golang Errors")
+              report.append("")
+              for file, errors in golang_errors.items():
+                  report.append("### File: `{}`".format(file))
+                  for error in errors:
+                      # 에러가 dict 형태인 경우
+                      if isinstance(error, dict):
+                          line = error.get("line", "N/A")
+                          col = error.get("column", "N/A")
+                          err_msg = error.get("error", "No error message provided")
+                          report.append(f"- **Line {line} Column {col}**: {err_msg}")
+                      else:
+                          report.append(f"- {error}")
+                  report.append("")
+          else:
+              report.append("## ✅ No Golang Errors Found")
+          
+          # Markdown 파일로 저장
+          with open("gosec-report.md", "w") as f:
+              f.write("\n".join(report))
+          EOF
+      
+      - name: Comment Gosec Report on Pull Request
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/github-script@v6
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          issue-number: ${{ github.event.pull_request.number }}
-          body: |
-            ## Gosec Analysis Results (JSON Output)
-            <details>
-              <summary>Click to expand</summary>
-              
-              ```json
-              ${{ steps.gosec_results.outputs.results }}
-              ```
-            </details>     
-        
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('gosec-report.md', 'utf8');
+            const version = "${{ steps.commit.outputs.short }}";
+            const timestamp = "${{ steps.current-time.outputs.timestamp }}";
+            const comment = `## 🔒 Gosec Security Scan Report v.${version} - (${timestamp})\n\n` + report;
+            const prNumber = context.payload.pull_request.number;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: prNumber,
+              body: comment
+            });
+      
       - name: Download cyclonedx-gomod
         uses: CycloneDX/gh-gomod-generate-sbom@v2
         with:
@@ -65,11 +120,11 @@ jobs:
       
       - name: Generate SBOM
         run: |
-            go mod tidy
-            go mod download
-            cyclonedx-gomod app -licenses -output bom.xml -main yamong/cmd/main.go
-        working-directory: ${{ github.workspace }} # 작업 디렉토리 명시적 설정
-
+          go mod tidy
+          go mod download
+          cyclonedx-gomod app -licenses -output bom.xml -main yamong/cmd/main.go
+        working-directory: ${{ github.workspace }}
+      
       - name: Uplaod dtrack
         uses: DependencyTrack/gh-upload-sbom@v3
         continue-on-error: true
