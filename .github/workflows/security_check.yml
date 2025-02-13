@@ -1,0 +1,57 @@
+name: Bandit Security Scan
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+  workflow_dispatch:
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - id: commit
+        uses: prompt/actions-commit-hash@v3
+    
+      - name: Get current time
+        id: current-time
+        run: echo "timestamp=$(TZ='Asia/Seoul' date '+%Y-%m-%d %H:%M')" >> $GITHUB_OUTPUT
+
+      - name: Generate SBOM
+        uses: CycloneDX/gh-gomod-generate-sbom@v2
+        with:
+          version: v1
+          args: mod -licenses -xml -output bom.xml
+
+      - name: Run Gosec Security Scanner
+        uses: securego/gosec@master
+        with:
+          # we let the report trigger content trigger a failure using the GitHub Security features.
+          args: '-no-fail -fmt sarif -out results.sarif ./...'
+        
+      - name: Upload SARIF file
+        uses: github/codeql-action/upload-sarif@v2
+        with:
+          # Path to SARIF file relative to the root of the repository
+          sarif_file: results.sarif
+          
+      - name: Uplaod dtrack
+        uses: DependencyTrack/gh-upload-sbom@v3
+        continue-on-error: true
+        with:
+          protocol: ${{ secrets.DEPENDENCYTRACK_PROTOCOL }}
+          serverHostname: ${{ secrets.DEPENDENCYTRACK_HOSTNAME }}
+          port: ${{ secrets.DEPENDENCYTRACK_PORT }}
+          apiKey: ${{ secrets.DEPENDENCYTRACK_APIKEY }}
+          projectName: ${{ github.event.repository.name }}
+          projectVersion: ${{ steps.commit.outputs.short }}
+          bomFilename: "bom.xml"
+          autoCreate: true
