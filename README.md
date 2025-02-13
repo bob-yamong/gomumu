@@ -87,14 +87,16 @@ gomumu
         └── policy.yaml
 ```
 
-- `/bpf`: 커널 이벤트를 읽어서 링버퍼에 쓰는 역할(tracepoint, lsm만 존재(기존 raw_tracepoint는 tracepoint/raw_syscalls로 대체 됨))
+- `/bpf`: `.bpf.c` 파일들과 `Makefile`이 존재
 - `/pkg/eBPF`
-  - `tracepoint.go`: Makefile을 통해 빌드된 .o 파일을 cilium/ebpf를 이용해서 load + attach + ringbuf 읽기(goroutine 사용)
+  - `tracepoint.go`, `enforcement.go`: Makefile을 통해 빌드된 .o 파일을 cilium/ebpf를 이용해서 load + attach + ringbuf 읽기(goroutine 사용)
 - `/pkg/syscalls`
   - `syscalls.go`: 시스템콜 번호와 이름을 매핑하여 main.go 시작 시점에 호출해서 map에 저장
 - `/pkg/policy`
   - `loader.go`: policy.yaml파일을 읽고, 정책을 파싱 하여 raw_tracepoint.go의 맵 업데이트 함수를 호출하여 맵 업데이트
   - `inotifier.go`: policy.yaml 파일의 변경을 감지하고, loader.go의 정책 로드 함수를 호출하는 역할
+  - `container.go`: BPF map에서 사용할 컨테이너 식별자 구조체 정의의
+  - `tp_policy.go`, `lsm_policy.go`: BPF map에서 사용할 정책 구조체 정의
 - `/pkg/ringbuf`
   - `/model/model.go`: ringbuf에서 보내는 구조체를 go에서 파싱할 수 있도록 Event 구조체를 선언하고 데이터를 Event 구조체로 변환
   - `/aggregator/aggregator.go`: 파싱된 ringbuf 데이터를 여러(main.go에서 정의한 수만큼) goroutine(worker)에서 처리, batch처리(1만개 or 3초)마다 flush하여 kafka로 전송(kafka 전송 함수에 토픽 작성해야함)
