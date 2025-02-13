@@ -96,7 +96,7 @@ gomumu
   - `inotifier.go`: policy.yaml 파일의 변경을 감지하고, loader.go의 정책 로드 함수를 호출하는 역할
 - `/pkg/ringbuf`
   - ~~``ringbuf.go`: raw_tracepoint.go에서 읽은 링버퍼 데이터를 처리하는 역할 -> 링버퍼에서 읽은 이벤트 데이터를 파싱해서 필터링하거나 변환~~
-  - `/model/model.go`: ringbuf에서 보내는 구조체를 go에서 파싱할 수 있도록 EventT 구조체를 선언하고 데이터를 EventT 구조체로 변환
+  - `/model/model.go`: ringbuf에서 보내는 구조체를 go에서 파싱할 수 있도록 Event 구조체를 선언하고 데이터를 Event 구조체로 변환
   - `/aggregator/aggregator.go`: 파싱된 ringbuf 데이터를 여러(main.go에서 정의한 수만큼) goroutine(worker)에서 처리, batch처리(1만개 or 3초)마다 flush하여 kafka로 전송(kafka 전송 함수에 토픽 작성해야함)
 - `/pkg/kafka`
   - `kafka.go`: ringbuf에서 처리된 데이터를 kafka로 전송하는 역할
