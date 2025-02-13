@@ -1,4 +1,4 @@
-name: Bandit Security Scan
+name: Security Scan
 on:
   pull_request:
     types:
@@ -13,10 +13,16 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    
+      security-events: write 
+      
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        
+      - name: Set up Go
+        uses: actions/setup-go@v3
+        with:
+          go-version: '1.19'
       
       - id: commit
         uses: prompt/actions-commit-hash@v3
@@ -25,33 +31,120 @@ jobs:
         id: current-time
         run: echo "timestamp=$(TZ='Asia/Seoul' date '+%Y-%m-%d %H:%M')" >> $GITHUB_OUTPUT
 
-      - name: Generate SBOM
-        uses: CycloneDX/gh-gomod-generate-sbom@v2
-        with:
-          version: v1
-          args: mod -licenses -xml -output bom.xml
-
       - name: Run Gosec Security Scanner
         uses: securego/gosec@master
         with:
-          # we let the report trigger content trigger a failure using the GitHub Security features.
-          args: '-no-fail -fmt sarif -out results.sarif ./...'
-        
-      - name: Upload SARIF file
-        uses: github/codeql-action/upload-sarif@v2
-        with:
-          # Path to SARIF file relative to the root of the repository
-          sarif_file: results.sarif
+          args: '-no-fail -fmt=json -out results.json ./...'
+
+      # 이 단계에서는 결과를 출력만 할 뿐, $GITHUB_OUTPUT에 저장하지 않습니다.
+      - name: Display gosec results
+        run: |
+          echo "Gosec results:"
+          cat results.json
+
+      - name: Format Gosec results to Markdown
+        id: format_markdown
+        run: |
+          python3 << 'EOF'
+          import json, datetime
           
-      - name: Uplaod dtrack
-        uses: DependencyTrack/gh-upload-sbom@v3
-        continue-on-error: true
+          # results.json 파일 읽기
+          with open("results.json", "r") as f:
+              data = json.load(f)
+          
+          report = []
+          report.append("# 🔒 Gosec Security Scan Report")
+          report.append("")
+          report.append("Generated on: " + datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))
+          report.append("")
+          
+          # 전체 통계 출력 (Stats)
+          stats = data.get("Stats", {})
+          if stats:
+              report.append("## 📊 Overall Statistics")
+              report.append("")
+              report.append("| Metric | Value |")
+              report.append("| --- | --- |")
+              report.append("| Total Files | {} |".format(stats.get("files", "N/A")))
+              report.append("| Total Lines | {} |".format(stats.get("lines", "N/A")))
+              report.append("| NoSec Directives | {} |".format(stats.get("nosec", "N/A")))
+              report.append("| Issues Found | {} |".format(stats.get("found", "N/A")))
+              report.append("")
+          
+          # Gosec 버전 출력
+          gosec_version = data.get("GosecVersion", "N/A")
+          report.append("**Gosec Version:** " + gosec_version)
+          report.append("")
+          
+          # Golang errors 섹션 (파일별 에러 내역)
+          golang_errors = data.get("Golang errors", {})
+          if golang_errors:
+              report.append("## 🚨 Golang Errors")
+              report.append("")
+              for file, errors in golang_errors.items():
+                  report.append("### File: `{}`".format(file))
+                  for error in errors:
+                      if isinstance(error, dict):
+                          line = error.get("line", "N/A")
+                          col = error.get("column", "N/A")
+                          err_msg = error.get("error", "No error message provided")
+                          report.append(f"- **Line {line} Column {col}**: {err_msg}")
+                      else:
+                          report.append(f"- {error}")
+                  report.append("")
+          else:
+              report.append("## ✅ No Golang Errors Found")
+          
+          # Issues 섹션 추가
+          issues = data.get("Issues", [])
+          if issues:
+              report.append("## 🚨 Security Issues")
+              report.append("")
+              for idx, issue in enumerate(issues, 1):
+                  report.append(f"### Issue {idx}: {issue.get('rule_id', 'N/A')}")
+                  report.append("")
+                  report.append("| Field | Detail |")
+                  report.append("| --- | --- |")
+                  report.append(f"| **Severity** | {issue.get('severity', 'N/A')} |")
+                  report.append(f"| **Confidence** | {issue.get('confidence', 'N/A')} |")
+                  cwe = issue.get('cwe', {})
+                  if cwe:
+                      cwe_id = cwe.get('id', 'N/A')
+                      cwe_url = cwe.get('url', '')
+                      report.append(f"| **CWE** | [{cwe_id}]({cwe_url}) |")
+                  report.append(f"| **Rule** | {issue.get('rule_id', 'N/A')} |")
+                  report.append(f"| **Details** | {issue.get('details', 'N/A')} |")
+                  report.append(f"| **File** | {issue.get('file', 'N/A')} |")
+                  report.append(f"| **Line** | {issue.get('line', 'N/A')} |")
+                  report.append(f"| **Column** | {issue.get('column', 'N/A')} |")
+                  report.append("")
+                  report.append("**Code Snippet:**")
+                  report.append("```")
+                  report.append(issue.get('code', ''))
+                  report.append("```")
+                  report.append("")
+          else:
+              report.append("## ✅ No Security Issues Found")
+          
+          # Markdown 파일로 저장
+          with open("gosec-report.md", "w") as f:
+              f.write("\n".join(report))
+          EOF
+
+      - name: Comment PR with Gosec Analysis Results
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/github-script@v6
         with:
-          protocol: ${{ secrets.DEPENDENCYTRACK_PROTOCOL }}
-          serverHostname: ${{ secrets.DEPENDENCYTRACK_HOSTNAME }}
-          port: ${{ secrets.DEPENDENCYTRACK_PORT }}
-          apiKey: ${{ secrets.DEPENDENCYTRACK_APIKEY }}
-          projectName: ${{ github.event.repository.name }}
-          projectVersion: ${{ steps.commit.outputs.short }}
-          bomFilename: "bom.xml"
-          autoCreate: true
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('gosec-report.md', 'utf8');
+            const version = "${{ steps.commit.outputs.short }}";
+            const timestamp = "${{ steps.current-time.outputs.timestamp }}";
+            const comment = `## 🔒 Gosec Security Scan Report v.${version} - (${timestamp})\n\n` + report;
+            const prNumber = context.payload.pull_request.number;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: prNumber,
+              body: comment
+            });
