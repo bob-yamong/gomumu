@@ -31,31 +31,32 @@ jobs:
         id: current-time
         run: echo "timestamp=$(TZ='Asia/Seoul' date '+%Y-%m-%d %H:%M')" >> $GITHUB_OUTPUT
 
-      - name: Install gosec
-        run: go install github.com/securego/gosec/v2/cmd/gosec@latest
+      - name: Run Gosec Security Scanner
+        uses: securego/gosec@master
+        with:
+          args: '-no-fail -fmt=json -out results.json ./...'
 
-      - name: Run gosec analysis in JSON format
-        id: gosec
+      - name: Read gosec results
+        id: gosec_results
         run: |
-          result=$(gosec -fmt=json ./...)
-          echo "result<<EOF" >> $GITHUB_OUTPUT
-          echo "$result" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          echo "Gosec results:"
+          cat results.json
+          echo "results=$(cat results.json)" >> $GITHUB_OUTPUT
 
-      - name: Comment PR with gosec analysis JSON
+      - name: Comment PR with Gosec Analysis Results
         uses: peter-evans/create-or-update-comment@v3
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           issue-number: ${{ github.event.pull_request.number }}
           body: |
-            ## Gosec Analysis Results (JSON Output: ${{steps.commit.outputs.short}})
+            ## Gosec Analysis Results (JSON Output)
             <details>
               <summary>Click to expand</summary>
               
               ```json
-              ${{ steps.gosec.outputs.result }}
+              ${{ steps.gosec_results.outputs.results }}
               ```
-            </details>          
+            </details>     
         
       - name: Download cyclonedx-gomod
         uses: CycloneDX/gh-gomod-generate-sbom@v2
