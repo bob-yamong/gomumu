@@ -38,7 +38,7 @@ func main() {
 
 	// 4. Start aggregator for tracepoint events
 	tracepointChan  := tMgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
-	aggregator.StartAggregator(tracepointChan, 2) // "2" as an example worker count
+	aggregator.StartTPAggregator(tracepointChan, 2) // "2" as an example worker count
 
 	// 5. Start your LSM enforcement eBPF loader
 	lsmMgr, err := eBPF.NewLSMEnforcementManager("../pkg/eBPF/build/enforcement.bpf.o")
