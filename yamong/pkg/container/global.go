@@ -203,11 +203,13 @@ func (l *PodDetailLister) GetPodDetailByPodNameAndNamespaceAndLabel(podName, nam
 
 // ParseContainerdID extracts containerd ID from container ID string
 func ParseContainerdID(s string) string {
+	// containerd:// 접두사가 있으면 제거
 	const prefix = "containerd://"
 	if strings.HasPrefix(s, prefix) {
 		return strings.TrimPrefix(s, prefix)
 	}
-	return ""
+	// 접두사가 없으면 원래 문자열 반환
+	return s
 }
 
 // GetPidFromContainerd retrieves PID from containerd
