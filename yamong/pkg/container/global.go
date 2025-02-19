@@ -65,7 +65,7 @@ func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *co
 	log.Printf("  Got PID: %d", pid)
 
 	// PID namespace 읽기
-	pidNsPath := fmt.Sprintf("/proc/%d/ns/pid", pid)
+	pidNsPath := fmt.Sprintf("/host/proc/%d/ns/pid", pid)
 	pidNs, err := os.Readlink(pidNsPath)
 	if err != nil {
 		log.Printf("  Failed to read PID namespace at %s: %v", pidNsPath, err)
@@ -75,7 +75,7 @@ func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *co
 	log.Printf("  Got PID namespace: %s", pidNs)
 
 	// Mount namespace 읽기
-	mntNsPath := fmt.Sprintf("/proc/%d/ns/mnt", pid)
+	mntNsPath := fmt.Sprintf("/host/proc/%d/ns/mnt", pid)
 	mntNs, err := os.Readlink(mntNsPath)
 	if err != nil {
 		log.Printf("  Failed to read mount namespace at %s: %v", mntNsPath, err)
@@ -85,7 +85,7 @@ func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *co
 	log.Printf("  Got mount namespace: %s", mntNs)
 
 	// Cgroup ID 가져오기
-	cgroupInode, err := getCgroupInodeFromPid(pid, "/sys/fs/cgroup", "/proc")
+	cgroupInode, err := getCgroupInodeFromPid(pid, "/host/sys/fs/cgroup", "/host/proc")
 	if err != nil {
 		log.Printf("  Failed to get cgroup ID: %v", err)
 		return fmt.Errorf("failed to get cgroup ID: %v", err)
