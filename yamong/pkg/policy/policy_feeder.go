@@ -36,6 +36,17 @@ func (f *PolicyFeeder) updateBPFMap(match *common.ContainerPolicyMatch) {
 		return
 	}
 
+	// If no policies, we can skip getting the PID and just try to remove from maps using the last known key
+	if len(match.PolicyKeys) == 0 {
+		log.Printf("Removing policies for container %s", match.ContainerKey)
+		// Try to remove from maps if they exist, ignore errors
+		if match.LastKey != nil {
+			_ = f.lsmMap.Delete(match.LastKey)
+			_ = f.tpMap.Delete(match.LastKey)
+		}
+		return
+	}
+
 	// 1. Get container namespace IDs
 	containerID := container.ParseContainerdID(match.ContainerKey)
 	if containerID == "" {
@@ -63,6 +74,9 @@ func (f *PolicyFeeder) updateBPFMap(match *common.ContainerPolicyMatch) {
 		MntNsID: mntNsID,
 	}
 
+	// Store the key for future cleanup
+	match.LastKey = key
+
 	// 2. Initialize policy values
 	lsmValue := LSMPolicyValue{
 		NumFilePolicies:    0,
@@ -70,18 +84,6 @@ func (f *PolicyFeeder) updateBPFMap(match *common.ContainerPolicyMatch) {
 		NumProcessPolicies: 0,
 	}
 	tpValue := TPPolicyValue{}
-
-	// 3. If no policies, remove from maps
-	if len(match.PolicyKeys) == 0 {
-		log.Printf("Removing policies for container %s", containerID)
-		if err := f.lsmMap.Delete(key); err != nil {
-			log.Printf("Failed to delete LSM policy: %v", err)
-		}
-		if err := f.tpMap.Delete(key); err != nil {
-			log.Printf("Failed to delete TP policy: %v", err)
-		}
-		return
-	}
 
 	// 4. Process each policy
 	for _, policyKey := range match.PolicyKeys {
