@@ -1,77 +1,252 @@
 package policy
 
 import (
+	"context"
+	"encoding/binary"
+	"fmt"
 	"log"
+	"net"
 
 	"github.com/bob-yamong/gomumu/yamong/common"
+	"github.com/bob-yamong/gomumu/yamong/pkg/container"
+	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
+	"github.com/cilium/ebpf"
 )
 
 type PolicyFeeder struct {
 	matchStore *common.MatchStore
+	lsmMap     *ebpf.Map
+	tpMap      *ebpf.Map
 }
 
-func NewPolicyFeeder() *PolicyFeeder {
+func NewPolicyFeeder(lsmMap, tpMap *ebpf.Map) *PolicyFeeder {
 	feeder := &PolicyFeeder{
 		matchStore: common.GetGlobalMatchStore(),
+		lsmMap:     lsmMap,
+		tpMap:      tpMap,
 	}
-
-	// 매칭 정보가 변경될 때마다 BPF 맵 업데이트
 	feeder.matchStore.SetMatchChangedCallback(feeder.updateBPFMap)
 	return feeder
 }
 
 func (f *PolicyFeeder) updateBPFMap(match *common.ContainerPolicyMatch) {
-	// containerd ID 파싱
-	containerID := parseContainerdID(match.ContainerKey)
+	containerLister := container.GetGlobalLister()
+	if containerLister == nil {
+		log.Printf("Container lister not initialized")
+		return
+	}
+
+	// 1. Get container namespace IDs
+	containerID := container.ParseContainerdID(match.ContainerKey)
 	if containerID == "" {
 		log.Printf("Invalid container ID format: %s", match.ContainerKey)
+		return
+	}
 
-		// 현재 매칭 정보 출력
-		log.Printf("Current match store state:")
-		allMatches := f.matchStore.GetAllMatches()
-		if len(allMatches) == 0 {
-			log.Printf("  Match store is empty")
-		} else {
-			for containerKey, match := range allMatches {
-				log.Printf("  - Container Key: %s", containerKey)
-				log.Printf("    Policy Keys: %v", match.PolicyKeys)
-				log.Printf("    Last Updated: %v", match.LastUpdated)
+	// Get container PID from containerd
+	ctx := context.Background()
+	pid, err := containerLister.GetContainerPID(ctx, containerID)
+	if err != nil {
+		log.Printf("Failed to get container PID: %v", err)
+		return
+	}
+
+	// Get namespace IDs for BPF map key
+	pidNsID, mntNsID, err := container.GetNamespaceIDs(pid)
+	if err != nil {
+		log.Printf("Failed to get namespace IDs: %v", err)
+		return
+	}
+
+	key := PolicyKey{
+		PidNsID: pidNsID,
+		MntNsID: mntNsID,
+	}
+
+	// 2. Initialize policy values
+	lsmValue := LSMPolicyValue{
+		NumFilePolicies:    0,
+		NumNetworkPolicies: 0,
+		NumProcessPolicies: 0,
+	}
+	tpValue := TPPolicyValue{}
+
+	// 3. If no policies, remove from maps
+	if len(match.PolicyKeys) == 0 {
+		log.Printf("Removing policies for container %s", containerID)
+		if err := f.lsmMap.Delete(key); err != nil {
+			log.Printf("Failed to delete LSM policy: %v", err)
+		}
+		if err := f.tpMap.Delete(key); err != nil {
+			log.Printf("Failed to delete TP policy: %v", err)
+		}
+		return
+	}
+
+	// 4. Process each policy
+	for _, policyKey := range match.PolicyKeys {
+		policy := GetPolicy(policyKey)
+		if policy == nil {
+			log.Printf("Policy not found: %s", policyKey)
+			continue
+		}
+
+		// Process each container's policies
+		for _, container := range policy.Spec.Containers {
+			// Update LSM policies
+			if err := updateLSMValue(&lsmValue, container.LsmPolicies); err != nil {
+				log.Printf("Failed to update LSM value for policy %s: %v", policyKey, err)
+				continue
+			}
+
+			// Update Tracepoint policies
+			if container.RawTpPolicy {
+				// If raw tracepoint policy is enabled, update syscall monitoring
+				for _, syscallName := range container.TracepointPolicy.Syscalls {
+					for nr, name := range syscalls.SyscallNameMap {
+						if name == syscallName {
+							tpValue.Syscalls[nr] = 1
+							break
+						}
+					}
+				}
 			}
 		}
-		return
 	}
 
-	// 정책 정보들 조회
-	var policies []*common.Policy
-	for _, policyKey := range match.PolicyKeys {
-		if policy := GetPolicy(policyKey); policy != nil {
-			policies = append(policies, policy)
-		} else {
-			log.Printf("Failed to get policy by name %s: policy not found", policyKey)
+	// 5. Update BPF maps
+	if err := f.lsmMap.Put(key, lsmValue); err != nil {
+		log.Printf("Failed to update LSM map: %v", err)
+	}
+
+	if err := f.tpMap.Put(key, tpValue); err != nil {
+		log.Printf("Failed to update TP map: %v", err)
+	}
+
+	log.Printf("Updated policies for container %s:", containerID)
+	log.Printf("  LSM policies - Files: %d, Network: %d, Process: %d",
+		lsmValue.NumFilePolicies,
+		lsmValue.NumNetworkPolicies,
+		lsmValue.NumProcessPolicies)
+}
+
+func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
+	// Update File policies
+	for _, filePolicy := range policies.File {
+		if value.NumFilePolicies >= MAX_POLICIES_PER_CONTAINER {
+			return fmt.Errorf("max file policies reached")
 		}
+
+		policy := FilePolicy{}
+		copy(policy.Path[:], []byte(filePolicy.Path))
+
+		// Convert flags
+		for _, flag := range filePolicy.Flags {
+			switch flag {
+			case "read":
+				policy.Flags |= POLICY_FILE_READ
+			case "write":
+				policy.Flags |= POLICY_FILE_WRITE
+			case "exec":
+				policy.Flags |= POLICY_FILE_EXEC
+			case "append":
+				policy.Flags |= POLICY_FILE_APPEND
+			case "rename":
+				policy.Flags |= POLICY_FILE_RENAME
+			case "delete":
+				policy.Flags |= POLICY_FILE_DELETE
+			case "create":
+				policy.Flags |= POLICY_FILE_CREATE
+			}
+		}
+
+		// Convert UIDs
+		for i, uid := range filePolicy.UID {
+			if i >= MAX_UID_LIST {
+				break
+			}
+			policy.Uid[i] = int32(uid)
+		}
+
+		value.FilePolicies[value.NumFilePolicies] = policy
+		value.NumFilePolicies++
 	}
 
-	// 정책 목록이 비어있다면 BPF 맵에서 제거
-	if len(match.PolicyKeys) == 0 {
-		log.Printf("Removing BPF maps for container %s", containerID)
-		// TODO: BPF 맵 업데이트 구현 예정
-		return
+	// Update Network policies
+	for _, netPolicy := range policies.Network {
+		if value.NumNetworkPolicies >= MAX_POLICIES_PER_CONTAINER {
+			return fmt.Errorf("max network policies reached")
+		}
+
+		policy := NetworkPolicy{}
+
+		// Convert IP to uint32
+		ip := net.ParseIP(netPolicy.IP).To4()
+		if ip != nil {
+			policy.IP = binary.BigEndian.Uint32(ip)
+		}
+
+		policy.Port = uint16(netPolicy.Port)
+		policy.Protocol = uint8(netPolicy.Protocol)
+
+		// Convert flags
+		for _, flag := range netPolicy.Flags {
+			switch flag {
+			case "connect":
+				policy.Flags |= POLICY_NET_CONNECT
+			case "src":
+				policy.Flags |= POLICY_NET_SRC
+			case "dst":
+				policy.Flags |= POLICY_NET_DST
+			}
+		}
+
+		// Convert UIDs
+		for i, uid := range netPolicy.UID {
+			if i >= MAX_UID_LIST {
+				break
+			}
+			policy.Uid[i] = int32(uid)
+		}
+
+		value.NetworkPolicies[value.NumNetworkPolicies] = policy
+		value.NumNetworkPolicies++
 	}
 
-	// TODO: BPF 맵 업데이트 구현 예정
-	// 1. LSM 맵 업데이트
-	//    - 컨테이너 namespace IDs로 키 생성
-	//    - 허용된 syscall 번호들을 값으로 설정
+	// Update Process policies
+	for _, procPolicy := range policies.Process {
+		if value.NumProcessPolicies >= MAX_POLICIES_PER_CONTAINER {
+			return fmt.Errorf("max process policies reached")
+		}
 
-	// 2. Tracepoint 맵 업데이트
-	//    - 컨테이너 cgroup ID로 키 생성
-	//    - 모니터링할 syscall 번호들을 값으로 설정
+		policy := ProcessPolicy{}
+		copy(policy.Comm[:], []byte(procPolicy.Comm))
 
-	// 각 정책 로깅
-	for _, pol := range policies {
-		log.Printf("  - Policy: %s", pol.Name)
-		// TODO: 정책별 상세 내용 처리
-		//  - LSM 허용 목록 추출
-		//  - Tracepoint 모니터링 목록 추출
+		// Convert flags
+		for _, flag := range procPolicy.Flags {
+			switch flag {
+			case "fork":
+				policy.Flags |= POLICY_PROC_FORK
+			case "exec":
+				policy.Flags |= POLICY_PROC_EXEC
+			case "kill":
+				policy.Flags |= POLICY_PROC_KILL
+			case "setuid":
+				policy.Flags |= POLICY_PROC_SETUID
+			}
+		}
+
+		// Convert UIDs
+		for i, uid := range procPolicy.UID {
+			if i >= MAX_UID_LIST {
+				break
+			}
+			policy.Uid[i] = int32(uid)
+		}
+
+		value.ProcessPolicies[value.NumProcessPolicies] = policy
+		value.NumProcessPolicies++
 	}
+
+	return nil
 }
