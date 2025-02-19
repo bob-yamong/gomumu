@@ -12,16 +12,13 @@ import (
 
 	// Change if your actual module path differs:
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
-	//"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
-	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
+	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
 	"github.com/bob-yamong/gomumu/yamong/pkg/container"
 	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
 func main() {
-
-    // 클라이언트 설정
-	config, err := rest.InClusterConfig()
+    config, err := rest.InClusterConfig()
 	if err != nil {
 		panic(err)
 	}
@@ -32,30 +29,55 @@ func main() {
 
 	nodeName := os.Getenv("NODE_NAME")
     log.Printf("Current NODE_NAME: %s\n", nodeName)  // 노드 이름 출력
-    
 
-    /*// BPF 프로그램 로드 & attach
-    mgr, err := eBPF.NewTracepointManager("../pkg/eBPF/build/tracepoint.bpf.o")
+    // Poddetail Lister 생성 및 글로벌 설정
+    log.Printf("Creating PodDetailLister for node: %s", nodeName)
+    containerLister, err := container.NewPodDetailLister(dynClient, nodeName)
     if err != nil {
-        log.Fatalf("Failed to create TracepointManager: %v", err)
+        log.Fatalf("Failed to create PodDetailLister: %v", err)
     }
-    defer mgr.Close()
+    container.SetGlobalLister(containerLister)
 
-    // syscall_map 초기화
-    //    - TracepointManager 내부에 objs.SyscallMap이 있다고 가정
-    //    - (아래는 mgr.Objs() Getter나 직접 mgr.objs.SyscallMap 접근 등 프로젝트 구조에 맞게 수정)
-    if mgr.Objs().SyscallMap != nil {
-        if err := syscalls.PopulateSyscallMap(mgr.Objs().SyscallMap); err != nil {
-            log.Fatalf("Failed to populate syscall map: %v", err)
-        }
-        log.Println("Populated syscall_map with known syscalls.")
-    } else {
-        log.Println("Warning: SyscallMap is nil, skipping population.")
+    // Policy Lister 생성 및 글로벌 설정
+    policyLister := policy.NewPolicyLister(dynClient)
+    policy.SetGlobalPolicyLister(policyLister)
+
+    // Lister들 시작(poddetail)
+    log.Println("Starting PodDetailLister...")
+    if err := containerLister.Start(context.Background()); err != nil {
+        log.Fatalf("Failed to start PodDetailLister: %v", err)
     }
-   */
+    defer containerLister.Stop()
+
+    // policy lister 시작
+    if err := policyLister.Start(context.Background()); err != nil {
+        panic(err)
+    }
+    defer policyLister.Stop()
+
+    // Policy Matching 초기화 전에 PolicyFeeder 생성
+    feeder := policy.NewPolicyFeeder(mgr)
+    
+    // Policy Matching 초기화 (feeder 전달)
+    policy.InitPolicyMatching(nodeName, feeder)
+
+	// 1. Initialize Kafka producer
+	err := aggregator.InitKafkaProducer("113.198.229.153:3001")
+	if err != nil {
+		log.Fatalf("Failed to init Kafka producer: %v", err)
+	}
+	defer aggregator.CloseKafkaProducer()
+
+	// 2. Create and start the tracepoint manager
+	tMgr, err := eBPF.NewTracepointManager("/app/pkg/eBPF/build/tracepoint.bpf.o")
+	if err != nil {
+		log.Fatalf("Failed to create TracepointManager: %v", err)
+	}
+	defer tMgr.Close()
+
 	// 4. Start aggregator for tracepoint events
 	tracepointChan  := tMgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
-	aggregator.StartAggregator(tracepointChan, 2) // "2" as an example worker count
+	aggregator.StartTPAggregator(tracepointChan, 2) // "2" as an example worker count
 
 	// 5. Start your LSM enforcement eBPF loader
 	lsmMgr, err := eBPF.NewLSMEnforcementManager("../pkg/eBPF/build/enforcement.bpf.o")
