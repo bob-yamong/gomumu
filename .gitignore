@@ -1,8 +1,10 @@
 *_bpfeb*
 *_bpfel*
+
 /yamong/pkg/eBPF/build/
 /yamong/cmd/yamong
-*.tar
-/yamong/bin
-bin/yamong
 
+*.tar
+
+*/bin/*
+/bin/*

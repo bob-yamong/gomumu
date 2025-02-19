@@ -30,14 +30,14 @@ $(BPF_BUILD_DIR)/%.bpf.o: $(BPF_DIR)/%.bpf.c
 	$(CLANG) $(CFLAGS) -c $< -o $@
 
 # Go 프로그램 빌드
-$(GO_BUILD_DIR)/yamong: $(BPF_BUILD_DIR)/tracepoint.bpf.o
+$(GO_BUILD_DIR)/yamong: $(BPF_BUILD_DIR)/tracepoint.bpf.o $(BPF_BUILD_DIR)/enforcement.bpf.o
 	@mkdir -p $(GO_BUILD_DIR)
 	CGO_ENABLED=1 GOOS=$(GOOS) GOARCH=$(GOARCH) \
 		$(GO) build $(GO_BUILD_FLAGS) \
 		-o $@ ./yamong/cmd/main.go
 
 # 전체 빌드
-build: $(BPF_BUILD_DIR)/tracepoint.bpf.o $(GO_BUILD_DIR)/yamong
+build: $(BPF_BUILD_DIR)/tracepoint.bpf.o $(BPF_BUILD_DIR)/enforcement.bpf.o $(GO_BUILD_DIR)/yamong
 
 # Docker 이미지 빌드
 docker-build: build
@@ -59,6 +59,7 @@ clean:
 deps:
 	$(GO) mod download
 	$(GO) mod tidy
+	bash ./scripts/install_dependencies.sh
 
 # 테스트
 test:
