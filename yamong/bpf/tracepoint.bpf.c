@@ -27,6 +27,10 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
     
     struct policy_value *value = bpf_map_lookup_elem(&syscall_map, &key);
 
+    if (!value || ct.syscall_nr >= NUM_SYSCALLS || ct.syscall_nr < 0) {
+        return 0;
+    }
+
     if (value->syscall_ids[ct.syscall_nr] == 0) {
         return 0;
     }

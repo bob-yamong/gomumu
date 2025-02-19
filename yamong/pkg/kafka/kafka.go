@@ -8,7 +8,7 @@ import (
 
 	ckafka "github.com/confluentinc/confluent-kafka-go/kafka"
 
-	// ringbuf.EventT 구조체
+	// ringbuf.Event 구조체
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/model"
 )
 
@@ -68,7 +68,7 @@ func (kp *KafkaProducer) Close() {
 }
 
 // SendBatch: 이벤트들을 JSON 변환 후, topic에 Produce
-func (kp *KafkaProducer) SendBatch(events []model.EventT, topic string) error {
+func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error {
     for _, e := range events {
         // JSON 직렬화
         data, err := json.Marshal(e)
