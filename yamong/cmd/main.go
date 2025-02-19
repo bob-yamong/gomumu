@@ -26,10 +26,7 @@ import (
 )
 
 var (
-	policyFile   = flag.String("policy", "/policy/policy.yaml", "Path to policy.yaml")
 	nodeName     = flag.String("nodeName", os.Getenv("NODE_NAME"), "Kubernetes node name")
-	cgroupPath   = flag.String("cgroupPath", os.Getenv("CGROUP_PATH"), "Cgroup mount path in container")
-	procPath     = flag.String("procPath", os.Getenv("PROC_BASE_PATH"), "Proc mount path in container")
 	kafkaBrokers = flag.String("kafkaBrokers", os.Getenv("KAFKA_BROKERS"), "Kafka brokers address")
 )
 
@@ -58,8 +55,6 @@ func main() {
 		panic(err)
 	}
 
-    
-
     // Poddetail Lister 생성 및 글로벌 설정
     log.Printf("Creating PodDetailLister for node: %s", nodeName)
     containerLister, err := container.NewPodDetailLister(dynClient, nodeName)
@@ -86,7 +81,7 @@ func main() {
     defer policyLister.Stop()
 
     // Policy Matching 초기화 전에 PolicyFeeder 생성
-    feeder := policy.NewPolicyFeeder(mgr)
+    feeder := policy.NewPolicyFeeder()
     
     // Policy Matching 초기화 (feeder 전달)
     policy.InitPolicyMatching(nodeName, feeder)
@@ -116,6 +111,7 @@ func main() {
 	aggregator.StartTPAggregator(tracepointChan, 2) // "2" as an example worker count
 
 	// 5. Start your LSM enforcement eBPF loader
+	// TODO embedding bpf object file
 	lsmMgr, err := eBPF.NewLSMEnforcementManager("../pkg/eBPF/build/enforcement.bpf.o")
 	if err != nil {
 		log.Fatalf("Failed to start LSM enforcement: %v", err)
@@ -133,7 +129,7 @@ func main() {
 	log.Println("Waiting for Ctrl+C or SIGTERM...")
 	<-sigChan
 
-	// 7. Graceful shutdown
+	// 8. Graceful shutdown
 	log.Println("Shutting down gracefully...")
 	// Defer statements will close aggregator, tracepoint manager, LSM, etc.
 }

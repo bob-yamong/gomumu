@@ -8,13 +8,11 @@ import (
 
 type PolicyFeeder struct {
     matchStore  *common.MatchStore
-    bpfManager  *eBPF.TracepointManager
 }
 
-func NewPolicyFeeder(mgr *eBPF.TracepointManager) *PolicyFeeder {
+func NewPolicyFeeder() *PolicyFeeder {
     feeder := &PolicyFeeder{
         matchStore: common.GetGlobalMatchStore(),
-        bpfManager: mgr,
     }
 
     // 매칭 정보가 변경될 때마다 BPF 맵 업데이트
