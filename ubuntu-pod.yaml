@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ubuntu-daemon
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: ubuntu-daemon
+  template:
+    metadata:
+      labels:
+        app: ubuntu-daemon
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: yamong-kube-1
+      containers:
+      - name: ubuntu-container
+        image: ubuntu:latest
+        imagePullPolicy: IfNotPresent
+        command: ["/bin/bash"]
+        args: ["-c", "sleep infinity"]

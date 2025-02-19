@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
+	"flag"
 	"log"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
     "context"
 
@@ -15,10 +18,35 @@ import (
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
 	"github.com/bob-yamong/gomumu/yamong/pkg/container"
 	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
+	"github.com/containerd/containerd"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
+)
+
+var (
+	nodeName     = flag.String("nodeName", os.Getenv("NODE_NAME"), "Kubernetes node name")
+	kafkaBrokers = flag.String("kafkaBrokers", os.Getenv("KAFKA_BROKERS"), "Kafka brokers address")
 )
 
 func main() {
-    config, err := rest.InClusterConfig()
+    flag.Parse()
+
+	// 노드 이름 검증
+	// 데몬셋 manifest에 정의해주면 알아서 파싱해옴
+	if *nodeName == "" {
+		// NODE_NAME 환경변수가 없고, 커맨드라인 인자로도 지정되지 않은 경우
+		log.Fatal("Node name must be specified via NODE_NAME env or -nodeName flag")
+	}
+	log.Printf("Current NODE_NAME: %s\n", nodeName)  // 노드 이름 출력
+
+	// Kafka 브로커 주소 검증
+	if *kafkaBrokers == "" {
+		log.Fatal("Kafka brokers must be specified via KAFKA_BROKERS env or -kafkaBrokers flag")
+	}
+	
+	config, err := rest.InClusterConfig()
 	if err != nil {
 		panic(err)
 	}
@@ -26,9 +54,6 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-
-	nodeName := os.Getenv("NODE_NAME")
-    log.Printf("Current NODE_NAME: %s\n", nodeName)  // 노드 이름 출력
 
     // Poddetail Lister 생성 및 글로벌 설정
     log.Printf("Creating PodDetailLister for node: %s", nodeName)
@@ -56,30 +81,37 @@ func main() {
     defer policyLister.Stop()
 
     // Policy Matching 초기화 전에 PolicyFeeder 생성
-    feeder := policy.NewPolicyFeeder(mgr)
+    feeder := policy.NewPolicyFeeder()
     
     // Policy Matching 초기화 (feeder 전달)
     policy.InitPolicyMatching(nodeName, feeder)
 
 	// 1. Initialize Kafka producer
-	err := aggregator.InitKafkaProducer("113.198.229.153:3001")
+	err := aggregator.InitKafkaProducer(*kafkaBrokers)
 	if err != nil {
 		log.Fatalf("Failed to init Kafka producer: %v", err)
 	}
 	defer aggregator.CloseKafkaProducer()
 
 	// 2. Create and start the tracepoint manager
-	tMgr, err := eBPF.NewTracepointManager("/app/pkg/eBPF/build/tracepoint.bpf.o")
+	tMgr, err := eBPF.NewTracepointManager("")
 	if err != nil {
 		log.Fatalf("Failed to create TracepointManager: %v", err)
 	}
 	defer tMgr.Close()
+
+	// tMgr, err := eBPF.NewTracepointManager("/app/pkg/eBPF/build/tracepoint.bpf.o")
+	// if err != nil {
+	// 	log.Fatalf("Failed to create TracepointManager: %v", err)
+	// }
+	// defer tMgr.Close()
 
 	// 4. Start aggregator for tracepoint events
 	tracepointChan  := tMgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
 	aggregator.StartTPAggregator(tracepointChan, 2) // "2" as an example worker count
 
 	// 5. Start your LSM enforcement eBPF loader
+	// TODO embedding bpf object file
 	lsmMgr, err := eBPF.NewLSMEnforcementManager("../pkg/eBPF/build/enforcement.bpf.o")
 	if err != nil {
 		log.Fatalf("Failed to start LSM enforcement: %v", err)
@@ -97,7 +129,7 @@ func main() {
 	log.Println("Waiting for Ctrl+C or SIGTERM...")
 	<-sigChan
 
-	// 7. Graceful shutdown
+	// 8. Graceful shutdown
 	log.Println("Shutting down gracefully...")
 	// Defer statements will close aggregator, tracepoint manager, LSM, etc.
 }
