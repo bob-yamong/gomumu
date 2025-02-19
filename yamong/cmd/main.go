@@ -49,8 +49,8 @@ func main() {
 	}
 
     // Poddetail Lister 생성 및 글로벌 설정
-    log.Printf("Creating PodDetailLister for node: %s", nodeName)
-    containerLister, err := container.NewPodDetailLister(dynClient, nodeName)
+    log.Printf("Creating PodDetailLister for node: %s", *nodeName)
+    containerLister, err := container.NewPodDetailLister(dynClient, *nodeName)
     if err != nil {
         log.Fatalf("Failed to create PodDetailLister: %v", err)
     }
@@ -77,10 +77,10 @@ func main() {
     feeder := policy.NewPolicyFeeder()
     
     // Policy Matching 초기화 (feeder 전달)
-    policy.InitPolicyMatching(nodeName, feeder)
+    policy.InitPolicyMatching(*nodeName, feeder)
 
 	// 1. Initialize Kafka producer
-	err := aggregator.InitKafkaProducer(*kafkaBrokers)
+	err = aggregator.InitKafkaProducer(*kafkaBrokers)
 	if err != nil {
 		log.Fatalf("Failed to init Kafka producer: %v", err)
 	}
