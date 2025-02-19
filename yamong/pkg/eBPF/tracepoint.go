@@ -2,12 +2,14 @@ package eBPF
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
 	"time"
 
 	_ "embed"
 
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
@@ -18,15 +20,45 @@ var bpfObjects []byte
 
 // tracepointObjects: .bpf.o 안에 있는 map/prog에 매핑되는 구조체
 type tracepointObjects struct {
-	// BPF 소스에서 SEC("maps")에 해당하는 맵 (ringbuf)
-	Rb         *ebpf.Map `ebpf:"rb"`
-	SyscallMap *ebpf.Map `ebpf:"syscall_map"`
-	CgroupID   *ebpf.Map `ebpf:"container_cgroup_id"`
-	Pid        *ebpf.Map `ebpf:"container_pids"`
+    Rb *ebpf.Map `ebpf:"rb"`
+    SyscallMap *ebpf.Map `ebpf:"syscall_map"`
+    SysEnter *ebpf.Program `ebpf:"sys_enter"`
+}
 
-	// BPF 소스에서 SEC("tracepoint/raw_syscalls/sys_enter")
-	// -> BPF_PROG_TYPE_TRACEPOINT
-	SysEnter *ebpf.Program `ebpf:"sys_enter"`
+// Close method to free all resources
+func (o *tracepointObjects) Close() error {
+    var errs []error
+
+    // Close Maps
+    if o.SyscallMap != nil {
+        if err := o.SyscallMap.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("syscall_map close: %w", err))
+        }
+    }
+    if o.Rb != nil {
+        if err := o.Rb.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("rb map close: %w", err))
+        }
+    }
+
+    // Close Programs
+    progs := []struct {
+        name string
+        prog *ebpf.Program
+    }{
+        {"sys_enter", o.SysEnter},
+    }
+
+    for _, p := range progs {
+        if p.prog != nil {
+            if err := p.prog.Close(); err != nil {
+                errs = append(errs, fmt.Errorf("%s close: %w", p.name, err))
+            }
+        }
+    }
+
+    // errors.Join( ... )는 Go 1.20+에서 사용 가능
+    return errors.Join(errs...)
 }
 
 type TracepointManager struct {
@@ -60,31 +92,35 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 		return nil, fmt.Errorf("program is not TracePoint type: %s", objs.SysEnter.Type())
 	}
 
-	lnk, err := link.Tracepoint("raw_syscalls", "sys_enter", objs.SysEnter, nil)
-	if err != nil {
-		// attach 실패 시 자원 해제
-		objs.SysEnter.Close()
-		objs.Rb.Close()
-		return nil, fmt.Errorf("failed to attach tracepoint: %w", err)
-	}
+    lnk, err := link.Tracepoint("raw_syscalls", "sys_enter", objs.SysEnter, nil)
+    if err != nil {
+        // attach 실패 시 자원 해제
+        objs.Close()
+        return nil, fmt.Errorf("failed to attach tracepoint: %w", err)
+    }
 
-	// 4) ringbuf 맵 열기, cilium/ebpf의 ringbuf 패키지 사용하여 Reader 객체 생성
-	rbReader, err := ringbuf.NewReader(objs.Rb)
-	if err != nil {
-		lnk.Close()
-		objs.SysEnter.Close()
-		objs.Rb.Close()
-		return nil, fmt.Errorf("ringbuf.NewReader: %w", err)
-	}
+    // 4) 정책 초기화 (policy.go 쪽)
+    if err := policy.InitDefaultTPPolicy(objs.SyscallMap); err != nil {
+        objs.Close()
+        return nil, fmt.Errorf("policy init failed: %w", err)
+    }
 
-	// 5) 매니저 생성
-	mgr := &TracepointManager{
-		objs:   &objs,
-		link:   lnk,
-		ring:   rbReader,
-		events: make(chan []byte, 1024),
-		quit:   make(chan struct{}),
-	}
+    // 5) ringbuf 맵 열기, cilium/ebpf의 ringbuf 패키지 사용하여 Reader 객체 생성
+    rbReader, err := ringbuf.NewReader(objs.Rb)
+    if err != nil {
+        lnk.Close()
+        objs.Close()
+        return nil, fmt.Errorf("ringbuf.NewReader: %w", err)
+    }
+
+    // 6) 매니저 생성
+    mgr := &TracepointManager{
+        objs:   &objs,
+        link:   lnk,
+        ring:   rbReader,
+        events: make(chan []byte, 1024),
+        quit:   make(chan struct{}),
+    }
 
 	// 별도 고루틴에서 ringbuf를 계속 읽기
 	go mgr.run()
@@ -123,26 +159,25 @@ func (m *TracepointManager) Close() error {
 	// 고루틴 종료
 	close(m.quit)
 
-	// link detach
-	if m.link != nil {
-		if err := m.link.Close(); err != nil {
-			log.Printf("failed to close link: %v", err)
-		}
-	}
-	// ringbuf 닫기
-	if m.ring != nil {
-		if err := m.ring.Close(); err != nil {
-			log.Printf("failed to close ring: %v", err)
-		}
-	}
-	// eBPF objs(프로그램, 맵) 닫기
-	if m.objs != nil {
-		if m.objs.SysEnter != nil {
-			m.objs.SysEnter.Close()
-		}
-		if m.objs.Rb != nil {
-			m.objs.Rb.Close()
-		}
-	}
-	return nil
+    var errs []error
+
+    // link detach
+    if m.link != nil {
+        if err := m.link.Close(); err != nil {
+            log.Printf("failed to close link: %v", err)
+        }
+    }
+    // ringbuf 닫기
+    if m.ring != nil {
+        if err := m.ring.Close(); err != nil {
+            log.Printf("failed to close ring: %v", err)
+        }
+    }
+    // eBPF objs(프로그램, 맵) 닫기
+    if err := m.objs.Close(); err != nil {
+        errs = append(errs, fmt.Errorf("objects close error: %w", err))
+        log.Printf("failed to close objects: %v", err)
+    }
+
+    return nil
 }

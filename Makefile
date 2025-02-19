@@ -17,17 +17,10 @@ GOOS ?= linux
 GOARCH ?= amd64
 GO_BUILD_FLAGS := -v
 
-# Docker 관련 변수
-# DOCKER ?= docker
-# IMAGE_NAME := yamong
-# IMAGE_TAG ?= latest
-
 # 이미지 관련 변수
-IMAGE_NAME ?= yamong
-IMAGE_TAG ?= latest
-IMAGE = $(IMAGE_NAME):$(IMAGE_TAG)
+IMG ?= yamong:latest  # build.sh에서 전달받을 이미지 태그
 
-.PHONY: all clean build # docker-build docker-push image
+.PHONY: all clean build docker-build deploy
 
 all: build
 
@@ -47,18 +40,15 @@ $(GO_BUILD_DIR)/yamong: $(BPF_BUILD_DIR)/tracepoint.bpf.o
 build: $(BPF_BUILD_DIR)/tracepoint.bpf.o $(GO_BUILD_DIR)/yamong
 
 # Docker 이미지 빌드
-# docker-build: build
-#	$(DOCKER) build -t $(IMAGE_NAME):$(IMAGE_TAG) .
-
-# Docker 이미지 푸시
-# docker-push: docker-build
-#	$(DOCKER) push $(IMAGE_NAME):$(IMAGE_TAG)
-
-# 이미지 빌드
-image: build ## 도커 이미지 빌드
-	docker build -t $(IMAGE) \
+docker-build: build
+	docker build -t $(IMG) \
 		--build-arg BPF_TARGET_ARCH=x86 \
-		-f build/Dockerfile .
+		-f Dockerfile .
+
+# Kubernetes 배포
+deploy: ## Deploy to Kubernetes cluster
+	@echo "Deploying to Kubernetes with image: $(IMG)"
+	kubectl apply -f yamong.yaml
 
 # 클린
 clean:
@@ -74,23 +64,12 @@ deps:
 test:
 	$(GO) test -v ./...
 
-# 로컬에서 실행
-run: build
-	sudo $(GO_BUILD_DIR)/yamong \
-		-policy ./policy/policy.yaml \
-		-nodeName local \
-		-cgroupPath /sys/fs/cgroup \
-		-procPath /proc \
-		-kafkaBrokers localhost:9092
-
 # 도움말
 help:
 	@echo "Available targets:"
 	@echo "  build        - Build BPF and Go programs"
 	@echo "  docker-build - Build Docker image"
-	@echo "  docker-push  - Push Docker image"
+	@echo "  deploy       - Deploy to Kubernetes cluster"
 	@echo "  clean        - Clean build artifacts"
 	@echo "  deps         - Install dependencies"
 	@echo "  test         - Run tests"
-	@echo "  run          - Run locally"
-	@echo "  image        - Build Docker image"

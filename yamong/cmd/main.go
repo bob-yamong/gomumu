@@ -8,10 +8,16 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+    "context"
 
+    "k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
+
+	// Change if your actual module path differs:
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
-	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
+	"github.com/bob-yamong/gomumu/yamong/pkg/container"
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 	"github.com/containerd/containerd"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -28,7 +34,7 @@ var (
 )
 
 func main() {
-	flag.Parse()
+    flag.Parse()
 
 	// 노드 이름 검증
 	// 데몬셋 manifest에 정의해주면 알아서 파싱해옴
@@ -36,100 +42,98 @@ func main() {
 		// NODE_NAME 환경변수가 없고, 커맨드라인 인자로도 지정되지 않은 경우
 		log.Fatal("Node name must be specified via NODE_NAME env or -nodeName flag")
 	}
+	log.Printf("Current NODE_NAME: %s\n", nodeName)  // 노드 이름 출력
 
 	// Kafka 브로커 주소 검증
 	if *kafkaBrokers == "" {
 		log.Fatal("Kafka brokers must be specified via KAFKA_BROKERS env or -kafkaBrokers flag")
 	}
-
-	// 1. BPF 프로그램 로드 & attach
-	mgr, err := eBPF.NewTracepointManager("")
-	if err != nil {
-		log.Fatalf("Failed to create TracepointManager: %v", err)
-	}
-	defer mgr.Close()
-
-	// 2. syscall_map 초기화
-	if mgr.Objs().SyscallMap != nil {
-		if err := syscalls.PopulateSyscallMap(mgr.Objs().SyscallMap); err != nil {
-			log.Fatalf("Failed to populate syscall map: %v", err)
-		}
-		log.Println("Populated syscall_map with known syscalls.")
-	} else {
-		log.Println("Warning: SyscallMap is nil, skipping population.")
-	}
-
-	// 3. containerd 클라이언트 초기화
-	ctrdClient, err := containerd.New("/var/snap/microk8s/common/run/containerd.sock")
-	if err != nil {
-		log.Fatalf("Failed to create containerd client: %v", err)
-	}
-	defer ctrdClient.Close()
-
-	// 4. k8s 클라이언트 초기화
+	
 	config, err := rest.InClusterConfig()
 	if err != nil {
-		log.Fatalf("Failed to get k8s config: %v", err)
+		panic(err)
 	}
-	clientset, err := kubernetes.NewForConfig(config)
+    dynClient, err := dynamic.NewForConfig(config)
 	if err != nil {
-		log.Fatalf("Failed to create k8s client: %v", err)
+		panic(err)
 	}
 
-	// 5. Kafka 프로듀서 초기화
-	err = aggregator.InitKafkaProducer(*kafkaBrokers)
+    
+
+    // Poddetail Lister 생성 및 글로벌 설정
+    log.Printf("Creating PodDetailLister for node: %s", nodeName)
+    containerLister, err := container.NewPodDetailLister(dynClient, nodeName)
+    if err != nil {
+        log.Fatalf("Failed to create PodDetailLister: %v", err)
+    }
+    container.SetGlobalLister(containerLister)
+
+    // Policy Lister 생성 및 글로벌 설정
+    policyLister := policy.NewPolicyLister(dynClient)
+    policy.SetGlobalPolicyLister(policyLister)
+
+    // Lister들 시작(poddetail)
+    log.Println("Starting PodDetailLister...")
+    if err := containerLister.Start(context.Background()); err != nil {
+        log.Fatalf("Failed to start PodDetailLister: %v", err)
+    }
+    defer containerLister.Stop()
+
+    // policy lister 시작
+    if err := policyLister.Start(context.Background()); err != nil {
+        panic(err)
+    }
+    defer policyLister.Stop()
+
+    // Policy Matching 초기화 전에 PolicyFeeder 생성
+    feeder := policy.NewPolicyFeeder(mgr)
+    
+    // Policy Matching 초기화 (feeder 전달)
+    policy.InitPolicyMatching(nodeName, feeder)
+
+	// 1. Initialize Kafka producer
+	err := aggregator.InitKafkaProducer(*kafkaBrokers)
 	if err != nil {
 		log.Fatalf("Failed to init Kafka producer: %v", err)
 	}
 	defer aggregator.CloseKafkaProducer()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	var wg sync.WaitGroup
-
-	// 6. 초기 정책 적용
-	if err := policy.UpdatePolicy(
-		ctx,
-		*policyFile,
-		clientset,
-		ctrdClient,
-		*nodeName,
-		*cgroupPath,
-		*procPath,
-		mgr,
-	); err != nil {
-		log.Printf("Initial policy update failed: %v", err)
+	// 2. Create and start the tracepoint manager
+	tMgr, err := eBPF.NewTracepointManager("")
+	if err != nil {
+		log.Fatalf("Failed to create TracepointManager: %v", err)
 	}
+	defer tMgr.Close()
 
-	// 7. 워치 루틴 시작
-	wg.Add(1)
-	go policy.WatchPolicyFile(
-		ctx,
-		&wg,
-		*policyFile,
-		clientset,
-		ctrdClient,
-		*nodeName,
-		*cgroupPath,
-		*procPath,
-		mgr,
-	)
+	// tMgr, err := eBPF.NewTracepointManager("/app/pkg/eBPF/build/tracepoint.bpf.o")
+	// if err != nil {
+	// 	log.Fatalf("Failed to create TracepointManager: %v", err)
+	// }
+	// defer tMgr.Close()
 
-	// 7. 링버퍼 이벤트 처리 시작
-	eventsChan := mgr.EventsChan()
-	aggregator.StartAggregator(eventsChan, 2)
+	// 4. Start aggregator for tracepoint events
+	tracepointChan  := tMgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
+	aggregator.StartTPAggregator(tracepointChan, 2) // "2" as an example worker count
 
-	// 시그널 핸들링
+	// 5. Start your LSM enforcement eBPF loader
+	lsmMgr, err := eBPF.NewLSMEnforcementManager("../pkg/eBPF/build/enforcement.bpf.o")
+	if err != nil {
+		log.Fatalf("Failed to start LSM enforcement: %v", err)
+	}
+	defer lsmMgr.Close()
+
+	// 6. LSM aggregator
+	lsmChan := lsmMgr.EventsChan() // chan []byte
+    aggregator.StartLSMAggregator(lsmChan, 2)
+
+	// 7. Wait for Ctrl+C or SIGTERM
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	log.Println("All components initialized, waiting for events...")
-
+	log.Println("Waiting for Ctrl+C or SIGTERM...")
 	<-sigChan
-	log.Println("Shutting down gracefully...")
 
-	// 컨텍스트 취소하여 워치 루틴 종료
-	cancel()
-	wg.Wait()
+	// 7. Graceful shutdown
+	log.Println("Shutting down gracefully...")
+	// Defer statements will close aggregator, tracepoint manager, LSM, etc.
 }
