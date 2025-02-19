@@ -1,10 +1,13 @@
 package eBPF
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
 	"time"
+
+	_ "embed"
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
@@ -13,6 +16,9 @@ import (
 
 	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
+
+//go:embed build/enforcement.bpf.o
+var lsmBPFObjects []byte
 
 // enforcementObjects: .bpf.o 안에 있는 map/prog에 매핑되는 구조체
 type enforcementObjects struct {
@@ -79,15 +85,19 @@ type LSMEnforcementManager struct {
     quit   chan struct{}
 }
 
+func (m *LSMEnforcementManager) Objs() *enforcementObjects {
+	return m.objs
+}
+
 // NewLSMEnforcementManager: eBPF 로드 + LSM attach + ringbuf 준비
-func NewLSMEnforcementManager(bpfObjPath string) (*LSMEnforcementManager, error) {
+func NewLSMEnforcementManager(path string) (*LSMEnforcementManager, error) {
     // 1) rlimit 해제
     if err := rlimit.RemoveMemlock(); err != nil {
         return nil, fmt.Errorf("rlimit error: %w", err)
     }
 
     // 2) eBPF 오브젝트 로드
-    spec, err := ebpf.LoadCollectionSpec(bpfObjPath)
+    spec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(lsmBPFObjects))
     if err != nil {
         return nil, fmt.Errorf("load spec failed: %w", err)
     }

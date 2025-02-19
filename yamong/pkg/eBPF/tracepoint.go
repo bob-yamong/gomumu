@@ -9,20 +9,21 @@ import (
 
 	_ "embed"
 
-	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
+
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
 //go:embed build/tracepoint.bpf.o
-var bpfObjects []byte
+var tpBPFObjects []byte
 
 // tracepointObjects: .bpf.o 안에 있는 map/prog에 매핑되는 구조체
 type tracepointObjects struct {
-    Rb *ebpf.Map `ebpf:"rb"`
-    SyscallMap *ebpf.Map `ebpf:"syscall_map"`
-    SysEnter *ebpf.Program `ebpf:"sys_enter"`
+    Rb          *ebpf.Map `ebpf:"rb"`
+    SyscallMap  *ebpf.Map `ebpf:"syscall_map"`
+    SysEnter    *ebpf.Program `ebpf:"sys_enter"`
 }
 
 // Close method to free all resources
@@ -74,8 +75,8 @@ func (m *TracepointManager) Objs() *tracepointObjects {
 }
 
 func NewTracepointManager(path string) (*TracepointManager, error) {
-	// bpfObjects 바이트 슬라이스를 사용하여 BPF 프로그램 로드
-	spec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(bpfObjects))
+	// tpBPFObjects 바이트 슬라이스를 사용하여 BPF 프로그램 로드
+	spec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(tpBPFObjects))
 	if err != nil {
 		return nil, fmt.Errorf("failed to load spec: %w", err)
 	}

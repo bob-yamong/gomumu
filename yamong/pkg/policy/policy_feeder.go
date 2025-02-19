@@ -1,9 +1,9 @@
 package policy
 
 import (
-    "log"
-    "github.com/bob-yamong/gomumu/yamong/common"
-    "github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
+	"log"
+
+	"github.com/bob-yamong/gomumu/yamong/common"
 )
 
 type PolicyFeeder struct {
