@@ -5,13 +5,62 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+    "context"
+
+    "k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 
 	// Change if your actual module path differs:
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/aggregator"
+	"github.com/bob-yamong/gomumu/yamong/pkg/container"
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
 func main() {
+    config, err := rest.InClusterConfig()
+	if err != nil {
+		panic(err)
+	}
+    dynClient, err := dynamic.NewForConfig(config)
+	if err != nil {
+		panic(err)
+	}
+
+	nodeName := os.Getenv("NODE_NAME")
+    log.Printf("Current NODE_NAME: %s\n", nodeName)  // 노드 이름 출력
+
+    // Poddetail Lister 생성 및 글로벌 설정
+    log.Printf("Creating PodDetailLister for node: %s", nodeName)
+    containerLister, err := container.NewPodDetailLister(dynClient, nodeName)
+    if err != nil {
+        log.Fatalf("Failed to create PodDetailLister: %v", err)
+    }
+    container.SetGlobalLister(containerLister)
+
+    // Policy Lister 생성 및 글로벌 설정
+    policyLister := policy.NewPolicyLister(dynClient)
+    policy.SetGlobalPolicyLister(policyLister)
+
+    // Lister들 시작(poddetail)
+    log.Println("Starting PodDetailLister...")
+    if err := containerLister.Start(context.Background()); err != nil {
+        log.Fatalf("Failed to start PodDetailLister: %v", err)
+    }
+    defer containerLister.Stop()
+
+    // policy lister 시작
+    if err := policyLister.Start(context.Background()); err != nil {
+        panic(err)
+    }
+    defer policyLister.Stop()
+
+    // Policy Matching 초기화 전에 PolicyFeeder 생성
+    feeder := policy.NewPolicyFeeder(mgr)
+    
+    // Policy Matching 초기화 (feeder 전달)
+    policy.InitPolicyMatching(nodeName, feeder)
+
 	// 1. Initialize Kafka producer
 	err := aggregator.InitKafkaProducer("113.198.229.153:3001")
 	if err != nil {
@@ -20,21 +69,11 @@ func main() {
 	defer aggregator.CloseKafkaProducer()
 
 	// 2. Create and start the tracepoint manager
-	tMgr, err := eBPF.NewTracepointManager("../pkg/eBPF/build/tracepoint.bpf.o")
+	tMgr, err := eBPF.NewTracepointManager("/app/pkg/eBPF/build/tracepoint.bpf.o")
 	if err != nil {
 		log.Fatalf("Failed to create TracepointManager: %v", err)
 	}
 	defer tMgr.Close()
-
-	// // 3. Populate the syscall map (if present)
-	// if tMgr.Objs().SyscallMap != nil {
-	// 	if err := syscalls.PopulateSyscallMap(tMgr.Objs().SyscallMap); err != nil {
-	// 		log.Fatalf("Failed to populate syscall map: %v", err)
-	// 	}
-	// 	log.Println("Populated syscall_map with known syscalls.")
-	// } else {
-	// 	log.Println("Warning: SyscallMap is nil, skipping population.")
-	// }
 
 	// 4. Start aggregator for tracepoint events
 	tracepointChan  := tMgr.EventsChan() // <-chan ringbuf.Record (or []byte in older code)
