@@ -32,7 +32,7 @@ func main() {
 		// NODE_NAME 환경변수가 없고, 커맨드라인 인자로도 지정되지 않은 경우
 		log.Fatal("Node name must be specified via NODE_NAME env or -nodeName flag")
 	}
-	log.Printf("Current NODE_NAME: %s\n", nodeName)  // 노드 이름 출력
+	log.Printf("Current NODE_NAME: %s\n", *nodeName)  // 노드 이름 출력
 
 	// Kafka 브로커 주소 검증
 	if *kafkaBrokers == "" {

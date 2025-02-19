@@ -59,6 +59,7 @@ clean:
 deps:
 	$(GO) mod download
 	$(GO) mod tidy
+	bash ./scripts/install_dependencies.sh
 
 # 테스트
 test:
