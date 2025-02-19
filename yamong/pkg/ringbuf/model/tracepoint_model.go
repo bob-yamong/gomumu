@@ -11,7 +11,6 @@ type CurrentTask struct {
     Count        uint64
     Timestamp    uint64
     SyscallNr    int32
-    EventID      int32
     CgroupID     uint64
     PidNamespace uint32
     MntNamespace uint32
@@ -21,11 +20,10 @@ type CurrentTask struct {
     Uid          uint32
     Gid          uint32
     Comm         [16]byte
-    Syscall      [16]byte
 }
 
-// EventT: eBPF의 struct event_t와 동일한 레이아웃
-type EventT struct {
+// TPEvent: eBPF의 struct event_t와 동일한 레이아웃
+type TPEvent struct {
     Task CurrentTask
 
     Ret   int64
@@ -53,9 +51,9 @@ type EventT struct {
     Ipv6Addr   [16]byte
 }
 
-// parseEvent: ringbuf에서 수신한 RawData([]byte)를 EventT 구조체로 변환
-func ParseEvent(data []byte) (EventT, error) {
-    var evt EventT
+// parseEvent: ringbuf에서 수신한 RawData([]byte)를 Event 구조체로 변환
+func ParseTPEvent(data []byte) (TPEvent, error) {
+    var evt TPEvent
 
     // 길이 검사
     if len(data) < binary.Size(evt) {

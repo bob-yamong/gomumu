@@ -1,0 +1,5 @@
+## Append samples of your project ##
+resources:
+- watch_v1alpha1_poddetail.yaml
+- watch_v1alpha1_policy.yaml
+# +kubebuilder:scaffold:manifestskustomizesamples

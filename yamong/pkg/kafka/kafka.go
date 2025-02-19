@@ -8,7 +8,7 @@ import (
 
 	ckafka "github.com/confluentinc/confluent-kafka-go/kafka"
 
-	// ringbuf.EventT 구조체
+	// ringbuf.Event 구조체
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/model"
 )
 
@@ -68,9 +68,36 @@ func (kp *KafkaProducer) Close() {
 }
 
 // SendBatch: 이벤트들을 JSON 변환 후, topic에 Produce
-func (kp *KafkaProducer) SendBatch(events []model.EventT, topic string) error {
+func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error {
     for _, e := range events {
         // JSON 직렬화
+        data, err := json.Marshal(e)
+        if err != nil {
+            log.Printf("JSON marshal error: %v", err)
+            continue
+        }
+
+        // 비동기 Produce
+        err = kp.producer.Produce(&ckafka.Message{
+            TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
+            Value:          data,
+        }, nil)
+        if err != nil {
+            // 큐가 꽉 찼거나 기타 오류
+            log.Printf("Produce error: %v", err)
+        }
+    }
+
+    // 비동기로 전송되므로, 여기서 바로 err 체크는 어렵고
+    // 위 delivery handler에서 확인. 필요시 Flush() 호출 가능.
+    // ex) kp.producer.Flush(5000) // 5초 이내 전송 시도 후 반환
+
+    return nil
+}
+
+// LSM 전송을 위한 SendBatchLSM 메서드 추가
+func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) error {
+    for _, e := range lsmEvents {
         data, err := json.Marshal(e)
         if err != nil {
             log.Printf("JSON marshal error: %v", err)
