@@ -86,8 +86,8 @@ func InitDefaultLSMPolicy(policyMap *ebpf.Map) error {
     }
 
     key := PolicyKey{
-        PidNsID: 4026532780,
-        MntNsID: 4026532777,
+        PidNsID: 4026532712,
+        MntNsID: 4026532709,
     }
     netPol := NetworkPolicy{
         IP:    0x01010101, // 1.1.1.1
