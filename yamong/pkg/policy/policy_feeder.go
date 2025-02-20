@@ -159,6 +159,10 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 				policy.Flags |= POLICY_FILE_DELETE
 			case "create":
 				policy.Flags |= POLICY_FILE_CREATE
+			case "audit":
+				policy.Flags |= POLICY_AUDIT
+			case "recursive":
+				policy.Flags |= POLICY_RECURSIVE
 			}
 		}
 
@@ -200,6 +204,8 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 				policy.Flags |= POLICY_NET_SRC
 			case "dst":
 				policy.Flags |= POLICY_NET_DST
+			case "audit":
+				policy.Flags |= POLICY_AUDIT
 			}
 		}
 
@@ -235,6 +241,8 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 				policy.Flags |= POLICY_PROC_KILL
 			case "setuid":
 				policy.Flags |= POLICY_PROC_SETUID
+			case "audit":
+				policy.Flags |= POLICY_AUDIT
 			}
 		}
 
