@@ -122,7 +122,7 @@ func removePodContainers(pd *common.PodDetail) {
 		}
 		containerID := parseContainerdID(container.ContainerID)
 		log.Printf("Removing container %s (parsed from %s) from pod %s/%s", containerID, container.ContainerID, pd.Spec.Namespace, pd.Spec.PodName)
-		matchStore.RemoveContainer(containerID)
+		matchStore.RemoveTarget(containerID)
 	}
 }
 
@@ -139,29 +139,53 @@ func matchPodToPolicies(pd *common.PodDetail) {
 	}
 
 	for _, container := range pd.Spec.Containers {
-		// ContainerID가 없는 경우 스킵
 		if container.ContainerID == "" {
 			continue
 		}
 
-		// containerd ID 파싱
 		containerID := parseContainerdID(container.ContainerID)
-
 		matchedPolicies := []string{}
 
 		// 정책 매칭
 		for _, policy := range policies {
-			for _, target := range policy.Spec.Targets {
-				if matched, err := regexp.MatchString(target.TargetName, container.ContainerName); err == nil && matched {
-					matchedPolicies = append(matchedPolicies, policy.Name)
-					log.Printf("Container '%s' matches policy '%s'", containerID, policy.Name)
-					break
+			isMatched := false
+
+			// classification에 따라 다른 매칭 로직 적용
+			switch policy.Spec.Classification {
+			case "container":
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName); err == nil && matched {
+					isMatched = true
 				}
+
+			case "pod":
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.PodName); err == nil && matched {
+					isMatched = true
+				}
+
+			case "namespace":
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.Namespace); err == nil && matched {
+					isMatched = true
+				}
+
+			case "labels":
+				parts := strings.Split(policy.Spec.TargetName, "=")
+				if len(parts) == 2 {
+					if value, exists := pd.Spec.Labels[parts[0]]; exists && value == parts[1] {
+						isMatched = true
+					}
+				}
+			}
+
+			if isMatched {
+				log.Printf("Container '%s' matches policy '%s' (classification: %s, targetName: %s)",
+					containerID, policy.Name, policy.Spec.Classification, policy.Spec.TargetName)
+				matchedPolicies = append(matchedPolicies, policy.Name)
 			}
 		}
 
-		// 매칭 정보 업데이트
-		matchStore.UpdateMatch(containerID, matchedPolicies)
+		if len(matchedPolicies) > 0 || matchStore.GetMatch(containerID) != nil {
+			matchStore.UpdateMatch(containerID, matchedPolicies)
+		}
 	}
 }
 
@@ -173,34 +197,58 @@ func matchPolicyToAllPods(policy *common.Policy) {
 	}
 
 	for _, pod := range pods {
-
 		for _, container := range pod.Spec.Containers {
 			if container.ContainerID == "" {
 				continue
 			}
 
 			containerID := parseContainerdID(container.ContainerID)
+			isMatched := false
 
-			// 현재 매칭 정보 가져오기
-			currentMatch := matchStore.GetMatch(containerID)
-			matchedPolicies := []string{}
-			if currentMatch != nil {
-				matchedPolicies = currentMatch.PolicyKeys
-			}
+			// classification에 따라 다른 매칭 로직 적용
+			switch policy.Spec.Classification {
+			case "container":
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName); err == nil && matched {
+					isMatched = true
+				}
 
-			// 현재 정책에 대한 매칭 확인
-			for _, target := range policy.Spec.Targets {
-				if matched, err := regexp.MatchString(target.TargetName, container.ContainerName); err == nil && matched {
-					if !contains(matchedPolicies, policy.Name) {
-						matchedPolicies = append(matchedPolicies, policy.Name)
-						log.Printf("Container '%s' matches policy '%s'", containerID, policy.Name)
+			case "pod":
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.PodName); err == nil && matched {
+					isMatched = true
+				}
+
+			case "namespace":
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.Namespace); err == nil && matched {
+					isMatched = true
+				}
+
+			case "labels":
+				parts := strings.Split(policy.Spec.TargetName, "=")
+				if len(parts) == 2 {
+					if value, exists := pod.Spec.Labels[parts[0]]; exists && value == parts[1] {
+						isMatched = true
 					}
-					break
 				}
 			}
 
-			// 매칭 정보 업데이트
-			matchStore.UpdateMatch(containerID, matchedPolicies)
+			if isMatched {
+				// 현재 매칭 정보 가져오기
+				currentMatch := matchStore.GetMatch(containerID)
+				matchedPolicies := []string{}
+				if currentMatch != nil {
+					matchedPolicies = currentMatch.PolicyKeys
+				}
+
+				// 현재 정책이 아직 매칭되지 않았다면 추가
+				if !contains(matchedPolicies, policy.Name) {
+					matchedPolicies = append(matchedPolicies, policy.Name)
+					log.Printf("Container '%s' matches policy '%s' (classification: %s, targetName: %s)",
+						containerID, policy.Name, policy.Spec.Classification, policy.Spec.TargetName)
+				}
+
+				// 매칭 정보 업데이트
+				matchStore.UpdateMatch(containerID, matchedPolicies)
+			}
 		}
 	}
 }
