@@ -60,8 +60,7 @@ type TracepointPolicy struct {
 
 // TargetPolicy defines target-specific policy configuration
 type TargetPolicy struct {
-	TargetName       string           `json:"targetName"` // Pod name or Container name
-	RawTpPolicy      bool             `json:"rawTpPolicy"`
+	TargetName       string           `json:"targetName"`
 	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
 	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
 }

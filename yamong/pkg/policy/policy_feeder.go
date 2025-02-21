@@ -102,8 +102,7 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 			}
 
 			// Update Tracepoint policies
-			if target.RawTpPolicy {
-				// If raw tracepoint policy is enabled, update syscall monitoring
+			if len(target.TracepointPolicy.Syscalls) > 0 {
 				for _, syscallName := range target.TracepointPolicy.Syscalls {
 					for nr, name := range syscalls.SyscallNameMap {
 						if name == syscallName {

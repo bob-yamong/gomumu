@@ -36,7 +36,6 @@ type TracepointPolicy struct {
 
 type TargetPolicy struct {
 	TargetName       string           `json:"targetName"`
-	RawTpPolicy      bool             `json:"rawTpPolicy"`
 	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
 	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
 }
