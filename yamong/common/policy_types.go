@@ -34,17 +34,19 @@ type TracepointPolicy struct {
 	Syscalls []string `json:"syscalls"`
 }
 
-type ContainerPolicy struct {
-	ContainerName    string           `json:"containerName"`
+type TargetPolicy struct {
+	TargetName       string           `json:"targetName"`
 	RawTpPolicy      bool             `json:"rawTpPolicy"`
 	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
 	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
 }
 
 type PolicySpec struct {
-	ApiVersion string            `json:"apiVersion"`
-	Name       string            `json:"name"`
-	Containers []ContainerPolicy `json:"containers"`
+	ApiVersion     string         `json:"apiVersion"`
+	Name           string         `json:"name"`
+	Classification string         `json:"classification"`
+	Priority       int            `json:"priority"`
+	Targets        []TargetPolicy `json:"targets"`
 }
 
 type PolicyStatus struct {
@@ -64,4 +66,3 @@ type PolicyList struct {
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []Policy `json:"items"`
 }
-

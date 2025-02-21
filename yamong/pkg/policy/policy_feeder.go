@@ -29,7 +29,7 @@ func NewPolicyFeeder(lsmMap, tpMap *ebpf.Map) *PolicyFeeder {
 	return feeder
 }
 
-func (f *PolicyFeeder) updateBPFMap(match *common.ContainerPolicyMatch) {
+func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 	containerLister := container.GetGlobalLister()
 	if containerLister == nil {
 		log.Printf("Container lister not initialized")
@@ -38,7 +38,7 @@ func (f *PolicyFeeder) updateBPFMap(match *common.ContainerPolicyMatch) {
 
 	// If no policies, we can skip getting the PID and just try to remove from maps using the last known key
 	if len(match.PolicyKeys) == 0 {
-		log.Printf("Removing policies for container %s", match.ContainerKey)
+		log.Printf("Removing policies for container %s", match.TargetKey)
 		// Try to remove from maps if they exist, ignore errors
 		if match.LastKey != nil {
 			_ = f.lsmMap.Delete(match.LastKey)
@@ -48,9 +48,9 @@ func (f *PolicyFeeder) updateBPFMap(match *common.ContainerPolicyMatch) {
 	}
 
 	// 1. Get container namespace IDs
-	containerID := container.ParseContainerdID(match.ContainerKey)
+	containerID := container.ParseContainerdID(match.TargetKey)
 	if containerID == "" {
-		log.Printf("Invalid container ID format: %s", match.ContainerKey)
+		log.Printf("Invalid container ID format: %s", match.TargetKey)
 		return
 	}
 
@@ -93,18 +93,18 @@ func (f *PolicyFeeder) updateBPFMap(match *common.ContainerPolicyMatch) {
 			continue
 		}
 
-		// Process each container's policies
-		for _, container := range policy.Spec.Containers {
+		// Process each target's policies
+		for _, target := range policy.Spec.Targets {
 			// Update LSM policies
-			if err := updateLSMValue(&lsmValue, container.LsmPolicies); err != nil {
+			if err := updateLSMValue(&lsmValue, target.LsmPolicies); err != nil {
 				log.Printf("Failed to update LSM value for policy %s: %v", policyKey, err)
 				continue
 			}
 
 			// Update Tracepoint policies
-			if container.RawTpPolicy {
+			if target.RawTpPolicy {
 				// If raw tracepoint policy is enabled, update syscall monitoring
-				for _, syscallName := range container.TracepointPolicy.Syscalls {
+				for _, syscallName := range target.TracepointPolicy.Syscalls {
 					for nr, name := range syscalls.SyscallNameMap {
 						if name == syscallName {
 							tpValue.Syscalls[nr] = 1
