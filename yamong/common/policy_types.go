@@ -35,7 +35,6 @@ type TracepointPolicy struct {
 }
 
 type TargetPolicy struct {
-	TargetName       string           `json:"targetName"`
 	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
 	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
 }
@@ -44,8 +43,9 @@ type PolicySpec struct {
 	ApiVersion     string         `json:"apiVersion"`
 	Name           string         `json:"name"`
 	Classification string         `json:"classification"`
+	TargetName     string         `json:"targetName"`
 	Priority       int            `json:"priority"`
-	Targets        []TargetPolicy `json:"targets"`
+	Policies       []TargetPolicy `json:"policies"`
 }
 
 type PolicyStatus struct {

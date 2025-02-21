@@ -93,17 +93,17 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 			continue
 		}
 
-		// Process each target's policies
-		for _, target := range policy.Spec.Targets {
+		// Process each policy configuration
+		for _, policyConfig := range policy.Spec.Policies { // Targets -> Policies
 			// Update LSM policies
-			if err := updateLSMValue(&lsmValue, target.LsmPolicies); err != nil {
+			if err := updateLSMValue(&lsmValue, policyConfig.LsmPolicies); err != nil {
 				log.Printf("Failed to update LSM value for policy %s: %v", policyKey, err)
 				continue
 			}
 
 			// Update Tracepoint policies
-			if len(target.TracepointPolicy.Syscalls) > 0 {
-				for _, syscallName := range target.TracepointPolicy.Syscalls {
+			if len(policyConfig.TracepointPolicy.Syscalls) > 0 {
+				for _, syscallName := range policyConfig.TracepointPolicy.Syscalls {
 					for nr, name := range syscalls.SyscallNameMap {
 						if name == syscallName {
 							tpValue.Syscalls[nr] = 1
