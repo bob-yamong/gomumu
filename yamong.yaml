@@ -4,6 +4,7 @@ metadata:
   name: yamong
   namespace: default
 spec:
+  serviceAccountName: yamong-sa
   hostPID: true
   hostNetwork: true
   dnsPolicy: ClusterFirstWithHostNet
@@ -36,12 +37,12 @@ spec:
       mountPath: /sys/kernel/debug
     - name: host-fs
       mountPath: /host
-      readOnly: true
+      #readOnly: true
     - name: modules-dir
       mountPath: /lib/modules
       readOnly: true
     - name: containerd-sock
-      mountPath: /run/containerd/containerd.sock
+      mountPath: /host/containerd/containerd.sock
   volumes:
   - name: bpf-fs
     hostPath:

@@ -7,15 +7,15 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 
-
-	"k8s.io/client-go/tools/cache"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
-	
+	"k8s.io/client-go/tools/cache"
+
 	"github.com/bob-yamong/gomumu/yamong/common"
 	"github.com/containerd/containerd"
 	"github.com/containerd/containerd/namespaces"
@@ -45,20 +45,18 @@ func GetGlobalInformer() cache.SharedIndexInformer {
 
 //====================================================================================
 
-
-
 func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *common.ContainerInfo) error {
 	log.Printf("Updating container info for: %s", container.ContainerName)
-	
+
 	// ContainerID에서 containerd ID 추출
-	ctrID := parseContainerdID(container.ContainerID)
+	ctrID := ParseContainerdID(container.ContainerID)
 	if ctrID == "" {
 		return fmt.Errorf("invalid container ID format: %s", container.ContainerID)
 	}
 	log.Printf("  Parsed containerd ID: %s", ctrID)
 
 	// containerd에서 PID 가져오기
-	pid, err := getPidFromContainerd(ctx, l.client, ctrID)
+	pid, err := GetPidFromContainerd(ctx, l.client, ctrID)
 	if err != nil {
 		return fmt.Errorf("failed to get PID: %v", err)
 	}
@@ -85,7 +83,7 @@ func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *co
 	log.Printf("  Got mount namespace: %s", mntNs)
 
 	// Cgroup ID 가져오기
-	cgroupInode, err := getCgroupInodeFromPid(pid, "/host/sys/fs/cgroup", "/host/proc")
+	cgroupInode, err := GetCgroupInodeFromPid(pid, "/host/sys/fs/cgroup", "/host/proc")
 	if err != nil {
 		log.Printf("  Failed to get cgroup ID: %v", err)
 		return fmt.Errorf("failed to get cgroup ID: %v", err)
@@ -109,7 +107,7 @@ func (l *PodDetailLister) GetPodDetails() ([]*common.PodDetail, error) {
 		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(obj.Object, podDetail); err != nil {
 			continue
 		}
-		
+
 		// 현재 노드의 PodDetail만 필터링
 		if podDetail.Spec.NodeName == l.nodeName {
 			// 각 컨테이너의 정보 업데이트
@@ -203,18 +201,19 @@ func (l *PodDetailLister) GetPodDetailByPodNameAndNamespaceAndLabel(podName, nam
 	return results, nil
 }
 
-
-// containerd ID 추출 함수
-func parseContainerdID(s string) string {
+// ParseContainerdID extracts containerd ID from container ID string
+func ParseContainerdID(s string) string {
+	// containerd:// 접두사가 있으면 제거
 	const prefix = "containerd://"
 	if strings.HasPrefix(s, prefix) {
 		return strings.TrimPrefix(s, prefix)
 	}
-	return ""
+	// 접두사가 없으면 원래 문자열 반환
+	return s
 }
 
-// containerd에서 PID 가져오는 함수
-func getPidFromContainerd(ctx context.Context, client *containerd.Client, ctrID string) (uint32, error) {
+// GetPidFromContainerd retrieves PID from containerd
+func GetPidFromContainerd(ctx context.Context, client *containerd.Client, ctrID string) (uint32, error) {
 	ctx = namespaces.WithNamespace(ctx, "k8s.io") // kubernetes의 기본 네임스페이스
 	container, err := client.LoadContainer(ctx, ctrID)
 	if err != nil {
@@ -234,8 +233,8 @@ func getPidFromContainerd(ctx context.Context, client *containerd.Client, ctrID 
 	return uint32(task.Pid()), nil
 }
 
-// cgroup 파일 파싱 함수
-func parseCgroupFile(path string) (string, error) {
+// ParseCgroupFile parses cgroup file content
+func ParseCgroupFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -259,12 +258,12 @@ func parseCgroupFile(path string) (string, error) {
 	return "", nil
 }
 
-// PID로부터 cgroup inode 가져오는 함수
-func getCgroupInodeFromPid(pid uint32, cgroupBase string, procBase string) (uint64, error) {
+// GetCgroupInodeFromPid retrieves cgroup inode from PID
+func GetCgroupInodeFromPid(pid uint32, cgroupBase string, procBase string) (uint64, error) {
 	procCgroupPath := filepath.Join(procBase, fmt.Sprintf("%d", pid), "cgroup")
 	log.Printf("Reading cgroup file from: %s", procCgroupPath)
 
-	cgPath, err := parseCgroupFile(procCgroupPath)
+	cgPath, err := ParseCgroupFile(procCgroupPath)
 	if err != nil {
 		return 0, fmt.Errorf("failed to parse cgroup file: %w", err)
 	}
@@ -281,4 +280,36 @@ func getCgroupInodeFromPid(pid uint32, cgroupBase string, procBase string) (uint
 	}
 
 	return st.Ino, nil
+}
+
+// GetNamespaceIDs retrieves PID and Mount namespace IDs from a process
+func GetNamespaceIDs(pid uint32) (uint32, uint32, error) {
+	// Read PID namespace ID
+	pidNsPath := fmt.Sprintf("/proc/%d/ns/pid", pid)
+	pidNs, err := os.Readlink(pidNsPath)
+	if err != nil {
+		return 0, 0, fmt.Errorf("failed to read PID namespace: %v", err)
+	}
+	pidNsID := parseNamespaceID(pidNs)
+
+	// Read Mount namespace ID
+	mntNsPath := fmt.Sprintf("/proc/%d/ns/mnt", pid)
+	mntNs, err := os.Readlink(mntNsPath)
+	if err != nil {
+		return 0, 0, fmt.Errorf("failed to read Mount namespace: %v", err)
+	}
+	mntNsID := parseNamespaceID(mntNs)
+
+	return pidNsID, mntNsID, nil
+}
+
+func parseNamespaceID(ns string) uint32 {
+	// Format is "namespace:[4026531840]"
+	parts := strings.Split(ns, "[")
+	if len(parts) != 2 {
+		return 0
+	}
+	idStr := strings.TrimRight(parts[1], "]")
+	id, _ := strconv.ParseUint(idStr, 10, 32)
+	return uint32(id)
 }

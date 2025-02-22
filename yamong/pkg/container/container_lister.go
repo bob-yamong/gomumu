@@ -62,7 +62,10 @@ func (l *PodDetailLister) Stop() {
 	}
 }
 
-
 func (l *PodDetailLister) Informer() cache.SharedIndexInformer {
 	return l.informer
+}
+
+func (l *PodDetailLister) GetContainerPID(ctx context.Context, containerID string) (uint32, error) {
+	return GetPidFromContainerd(ctx, l.client, containerID)
 }
