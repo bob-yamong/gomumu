@@ -7,7 +7,6 @@
 
 #include "tp_struct.h"
 
-// syscall 이름 매핑
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 1024);
@@ -16,11 +15,17 @@ struct {
 } syscall_map SEC(".maps");
 
 struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 1024);
+    __type(key, struct policy_key);
+    __type(value, struct policy_value);
+} policy_map SEC(".maps");
+
+struct {
     __uint(type, BPF_MAP_TYPE_RINGBUF);
     __uint(max_entries, 1 << 24);
 } rb SEC(".maps");
 
-// should monitor syscalls 함수를 넣어서 기존 tp처럼 특정 시스템콜만 모니터링 가능
 __u64 count = 0;
 
 static __always_inline struct current_task init_context(__s32 syscall_nr, struct task_struct *cur_task) {
