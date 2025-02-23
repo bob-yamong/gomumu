@@ -12,17 +12,18 @@ import (
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
-	// "github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
 //go:embed build/tracepoint.bpf.o
 var tpBPFObjects []byte
 
-// tracepointObjects: .bpf.o 안에 있는 map/prog에 매핑되는 구조체
+// tracepointObjects 구조체에 NetDevXmit, NetDevRx 추가
 type tracepointObjects struct {
 	Rb         *ebpf.Map     `ebpf:"rb"`
 	SyscallMap *ebpf.Map     `ebpf:"syscall_map"`
 	SysEnter   *ebpf.Program `ebpf:"sys_enter"`
+	NetDevXmit *ebpf.Program `ebpf:"trace_net_dev_xmit"`
+	NetDevRx   *ebpf.Program `ebpf:"trace_net_dev_rx"`
 }
 
 // Close method to free all resources
@@ -47,6 +48,8 @@ func (o *tracepointObjects) Close() error {
 		prog *ebpf.Program
 	}{
 		{"sys_enter", o.SysEnter},
+		{"trace_net_dev_xmit", o.NetDevXmit},
+		{"trace_net_dev_rx", o.NetDevRx},
 	}
 
 	for _, p := range progs {
@@ -57,7 +60,6 @@ func (o *tracepointObjects) Close() error {
 		}
 	}
 
-	// errors.Join( ... )는 Go 1.20+에서 사용 가능
 	return errors.Join(errs...)
 }
 
@@ -86,29 +88,36 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 		return nil, fmt.Errorf("failed to load and assign: %w", err)
 	}
 
-	// 3) "raw_syscalls:sys_enter" tracepoint에 attach
-	if objs.SysEnter.Type() != ebpf.TracePoint {
-		// 혹시 모를 타입 검사
-		return nil, fmt.Errorf("program is not TracePoint type: %s", objs.SysEnter.Type())
-	}
-
-	lnk, err := link.Tracepoint("raw_syscalls", "sys_enter", objs.SysEnter, nil)
+	// Attach sys_enter tracepoint
+	sysEnterLink, err := link.Tracepoint("raw_syscalls", "sys_enter", objs.SysEnter, nil)
 	if err != nil {
-		// attach 실패 시 자원 해제
 		objs.Close()
-		return nil, fmt.Errorf("failed to attach tracepoint: %w", err)
+		return nil, fmt.Errorf("failed to attach sys_enter tracepoint: %w", err)
 	}
 
-	// 4) 정책 초기화 (policy.go 쪽)
-	// if err := policy.InitDefaultTPPolicy(objs.SyscallMap); err != nil {
-	//	objs.Close()
-	//	return nil, fmt.Errorf("policy init failed: %w", err)
-	// }
+	// Attach net_dev_xmit tracepoint
+	netDevXmitLink, err := link.Tracepoint("net", "net_dev_xmit", objs.NetDevXmit, nil)
+	if err != nil {
+		sysEnterLink.Close()
+		objs.Close()
+		return nil, fmt.Errorf("failed to attach net_dev_xmit tracepoint: %w", err)
+	}
+
+	// Attach net_dev_rx tracepoint
+	netDevRxLink, err := link.Tracepoint("net", "net_dev_rx", objs.NetDevRx, nil)
+	if err != nil {
+		sysEnterLink.Close()
+		netDevXmitLink.Close()
+		objs.Close()
+		return nil, fmt.Errorf("failed to attach net_dev_rx tracepoint: %w", err)
+	}
 
 	// 5) ringbuf 맵 열기, cilium/ebpf의 ringbuf 패키지 사용하여 Reader 객체 생성
 	rbReader, err := ringbuf.NewReader(objs.Rb)
 	if err != nil {
-		lnk.Close()
+		sysEnterLink.Close()
+		netDevXmitLink.Close()
+		netDevRxLink.Close()
 		objs.Close()
 		return nil, fmt.Errorf("ringbuf.NewReader: %w", err)
 	}
@@ -116,7 +125,7 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 	// 6) 매니저 생성
 	mgr := &TracepointManager{
 		objs:   &objs,
-		link:   lnk,
+		link:   sysEnterLink, // sys_enter만 기존처럼 저장
 		ring:   rbReader,
 		events: make(chan []byte, 1024),
 		quit:   make(chan struct{}),
@@ -136,13 +145,9 @@ func (m *TracepointManager) run() {
 		case <-m.quit:
 			return
 		default:
-			// cilium/ebpf: NewReader를 호출할 때 ReaderOptions를 넘길 수 있는데, PollTimeout 값을 지정하지 않으면 기본 타임아웃(1초)으로 동작
-			// CPU 부하 방지를 위해 PollTimeout을 설정 가능 (예: setDeadline, 현재 100ms)
 			m.ring.SetDeadline(time.Now().Add(100 * time.Millisecond))
-			// 이러한 기능 덕분에 EAGAIN일 때 continue로 반복해서 CPU를 태우는 busy loop 방지가 됨
 			rec, err := m.ring.Read()
 			if err != nil {
-				// EAGAIN 등 에러면 재시도
 				continue
 			}
 			m.events <- rec.RawSample
