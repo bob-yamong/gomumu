@@ -35,10 +35,16 @@ struct event_t {
     bool is_valid;
     bool is_null;
 
-    __u32 ip;
+    __u32 src_ip;
+    __u32 dst_ip;
     __u16 port;
+    __u16 packet_size;
     __u16 addr_family;
     __u8 ipv6_addr[16];
+    __u16 protocol;
+    __u8 mac_src[6];
+    __u8 mac_dst[6];
+    bool is_outgoing;
 };
 
 struct policy_key {
@@ -48,6 +54,7 @@ struct policy_key {
 
 struct policy_value {
     __u32 syscall_ids[NUM_SYSCALLS];
+    __u16 protocol_flags;
 };
 
 #endif
