@@ -9,129 +9,129 @@ import (
 
 	ckafka "github.com/confluentinc/confluent-kafka-go/kafka"
 
-	// ringbuf.Event 구조체
 	"github.com/bob-yamong/gomumu/yamong/pkg/ringbuf/model"
+	"github.com/bob-yamong/gomumu/yamong/pkg/util"
 )
 
-// Kafka 토픽, 파티션, acks, 재시도, 인증, 암호화 등 설정 필요
-// KafkaProducer는 Confluent Kafka Producer 래퍼 구조체
+// KafkaProducer is a wrapper around the Confluent Kafka Producer.
 type KafkaProducer struct {
-    producer *ckafka.Producer
-    wg       sync.WaitGroup
+	producer *ckafka.Producer
+	wg       sync.WaitGroup
 }
 
-// NewKafkaProducer: Producer 인스턴스 생성
+// NewKafkaProducer creates a new KafkaProducer instance.
 func NewKafkaProducer(brokers string) (*KafkaProducer, error) {
-    configMap := &ckafka.ConfigMap{
-        "bootstrap.servers": brokers,
+	configMap := &ckafka.ConfigMap{
+		"bootstrap.servers": brokers,
+		// You can add more configuration options here, e.g. "acks", "message.timeout.ms", etc.
+	}
 
-        // 적절히 옵션 추가
-        // 예: "acks": "all"
-        //     "delivery.report.only.error": true
-        //     "message.timeout.ms": 30000
-    }
+	p, err := ckafka.NewProducer(configMap)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create producer: %w", err)
+	}
 
-    p, err := ckafka.NewProducer(configMap)
-    if err != nil {
-        return nil, fmt.Errorf("failed to create producer: %w", err)
-    }
+	kp := &KafkaProducer{producer: p}
 
-    kp := &KafkaProducer{producer: p}
+	// Launch a goroutine to handle delivery reports and other producer events.
+	kp.wg.Add(1)
+	go func() {
+		defer kp.wg.Done()
+		for e := range p.Events() {
+			switch ev := e.(type) {
+			case *ckafka.Message:
+				if ev.TopicPartition.Error != nil {
+					log.Printf("Delivery failed: %v", ev.TopicPartition.Error)
+				} else {
+					// Successfully delivered
+					// log.Printf("Delivered message to %v", ev.TopicPartition)
+				}
+			default:
+				// Handle other event types if necessary.
+			}
+		}
+	}()
 
-    // delivery report를 받기 위한 핸들러
-    kp.wg.Add(1)
-    go func() {
-        defer kp.wg.Done()
-        for e := range p.Events() {
-            switch ev := e.(type) {
-            case *ckafka.Message:
-                if ev.TopicPartition.Error != nil {
-                    log.Printf("Delivery failed: %v", ev.TopicPartition.Error)
-                } else {
-                    // 성공적으로 전송됨
-                    // log.Printf("Delivered message to %v", ev.TopicPartition)
-                }
-            default:
-                // 기타 이벤트 로그 (stats, etc)
-            }
-        }
-    }()
-
-    return kp, nil
+	return kp, nil
 }
 
-// Close: 프로듀서 종료 (전송 대기 중인 메시지 Flush 포함)
+// Close flushes pending messages and closes the producer.
 func (kp *KafkaProducer) Close() {
-    // producer.Events() 채널 닫힘
-    kp.producer.Close()
-    // goroutine 종료 대기
-    kp.wg.Wait()
+	kp.producer.Close()
+	kp.wg.Wait()
 }
 
-// SendBatch: 이벤트들을 JSON 변환 후, topic에 Produce
+// SendBatchTP sends a batch of TP events to the given Kafka topic.
 func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error {
-    for _, e := range events {
-        // JSON 직렬화
-        data, err := json.Marshal(e)
-        if err != nil {
-            log.Printf("JSON marshal error: %v", err)
-            continue
-        }
+	for _, e := range events {
+		data, err := json.Marshal(e)
+		if err != nil {
+			log.Printf("JSON marshal error: %v", err)
+			continue
+		}
 
-        // 비동기 Produce
-        err = kp.producer.Produce(&ckafka.Message{
-            TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
-            Value:          data,
-        }, nil)
-        if err != nil {
-            // 큐가 꽉 찼거나 기타 오류
-            log.Printf("Produce error: %v", err)
-        }
-    }
-
-    // 비동기로 전송되므로, 여기서 바로 err 체크는 어렵고
-    // 위 delivery handler에서 확인. 필요시 Flush() 호출 가능.
-    // ex) kp.producer.Flush(5000) // 5초 이내 전송 시도 후 반환
-
-    return nil
+		err = kp.producer.Produce(&ckafka.Message{
+			TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
+			Value:          data,
+		}, nil)
+		if err != nil {
+			log.Printf("Produce error: %v", err)
+		}
+	}
+	return nil
 }
 
+// ExtendedLSMEvent enriches the original LSMEvent with node and container metadata.
+type ExtendedLSMEvent struct {
+	model.LSMEvent
+	NodeName      string `json:"nodeName"`
+	ContainerName string `json:"containerName"`
+}
+
+// SendBatchLSM sends a batch of enriched LSM events to the given Kafka topic.
+// It obtains the node name from an environment variable and retrieves the container name
+// by matching the pid and mount namespace IDs via the util.GetContainerName helper.
 func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) error {
-    nodeName := os.Getenv("NODE_NAME")
-    if nodeName == "" {
-        log.Println("NODE_NAME environment variable is not set")
-    }
+	// Get the node name from the environment (set via the Downward API).
+	nodeName := os.Getenv("NODE_NAME")
+	if nodeName == "" {
+		log.Println("NODE_NAME environment variable is not set")
+		nodeName = "unknown"
+	} else {
+		log.Printf("Node name: %s", nodeName)
+	}
 
-    for _, e := range lsmEvents {
-        // Look up the container name using the pid and mnt namespace IDs.
-        containerName, err := util.getContainerName(e.PidID, e.MntID)
-        if err != nil {
-            log.Printf("Could not get container name for event %+v: %v", e, err)
-            // You might decide to continue or set containerName to a default value.
-            containerName = "unknown"
-        }
+	// Process each LSM event.
+	for _, e := range lsmEvents {
+		// Lookup the container name based on the pid and mnt namespace IDs.
+		containerName, err := util.GetContainerName(e.PidID, e.MntID)
+		if err != nil {
+			log.Printf("Could not get container name for event %+v: %v", e, err)
+			containerName = "unknown"
+		}
 
-        // Build the extended event.
-        extended := model.ExtendedLSMEvent{
-            LSMEvent:      e,
-            NodeName:      nodeName,
-            ContainerName: containerName,
-        }
+		// Build the extended event.
+		extended := ExtendedLSMEvent{
+			LSMEvent:      e,
+			NodeName:      nodeName,
+			ContainerName: containerName,
+		}
 
-        data, err := json.Marshal(extended)
-        if err != nil {
-            log.Printf("JSON marshal error: %v", err)
-            continue
-        }
+		data, err := json.Marshal(extended)
+		if err != nil {
+			log.Printf("JSON marshal error: %v", err)
+			continue
+		}
 
-        // Produce the enriched event to Kafka.
-        err = kp.producer.Produce(&ckafka.Message{
-            TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
-            Value:          data,
-        }, nil)
-        if err != nil {
-            log.Printf("Produce error: %v", err)
-        }
-    }
-    return nil
+		// Produce the enriched event to Kafka.
+		err = kp.producer.Produce(&ckafka.Message{
+			TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
+			Value:          data,
+		}, nil)
+		if err != nil {
+			log.Printf("Produce error: %v", err)
+		}
+	}
+
+	return nil
 }

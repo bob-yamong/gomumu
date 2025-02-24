@@ -10,7 +10,7 @@ import (
 
 // getContainerName searches /proc for a process with matching pid and mount namespaces.
 // It returns a container identifier (or name) if found.
-func getContainerName(targetPidNS, targetMntNS uint32) (string, error) {
+func GetContainerName(targetPidNS, targetMntNS uint32) (string, error) {
 	// Convert numeric namespace IDs to the expected string format.
 	targetPidNsStr := fmt.Sprintf("pid:[%d]", targetPidNS)
 	targetMntNsStr := fmt.Sprintf("mnt:[%d]", targetMntNS)
