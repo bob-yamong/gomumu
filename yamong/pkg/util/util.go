@@ -8,16 +8,19 @@ import (
 	"strings"
 )
 
-// getContainerName searches /proc for a process with matching pid and mount namespaces.
-// It returns a container identifier (or name) if found.
+// GetContainerName searches the host's proc filesystem (mounted at "/host/proc")
+// for a process with matching pid and mount namespaces. It returns a container
+// identifier (or name) if found.
 func GetContainerName(targetPidNS, targetMntNS uint32) (string, error) {
 	// Convert numeric namespace IDs to the expected string format.
 	targetPidNsStr := fmt.Sprintf("pid:[%d]", targetPidNS)
 	targetMntNsStr := fmt.Sprintf("mnt:[%d]", targetMntNS)
 
-	procEntries, err := os.ReadDir("/proc")
+	// Use the host's proc directory mounted at /host/proc.
+	hostProcDir := "/host/proc"
+	procEntries, err := os.ReadDir(hostProcDir)
 	if err != nil {
-		return "", fmt.Errorf("reading /proc: %w", err)
+		return "", fmt.Errorf("reading %s: %w", hostProcDir, err)
 	}
 
 	for _, entry := range procEntries {
@@ -25,13 +28,13 @@ func GetContainerName(targetPidNS, targetMntNS uint32) (string, error) {
 			continue
 		}
 		pid := entry.Name()
-		// Skip non-numeric directories
+		// Skip non-numeric directories.
 		if _, err := strconv.Atoi(pid); err != nil {
 			continue
 		}
 
-		pidNsPath := filepath.Join("/proc", pid, "ns", "pid")
-		mntNsPath := filepath.Join("/proc", pid, "ns", "mnt")
+		pidNsPath := filepath.Join(hostProcDir, pid, "ns", "pid")
+		mntNsPath := filepath.Join(hostProcDir, pid, "ns", "mnt")
 
 		pidNsVal, err := os.Readlink(pidNsPath)
 		if err != nil {
@@ -43,7 +46,7 @@ func GetContainerName(targetPidNS, targetMntNS uint32) (string, error) {
 		}
 		if pidNsVal == targetPidNsStr && mntNsVal == targetMntNsStr {
 			// If namespaces match, read the cgroup file to try to extract container info.
-			cgroupPath := filepath.Join("/proc", pid, "cgroup")
+			cgroupPath := filepath.Join(hostProcDir, pid, "cgroup")
 			data, err := os.ReadFile(cgroupPath)
 			if err != nil {
 				continue
