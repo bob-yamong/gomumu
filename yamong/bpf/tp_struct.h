@@ -54,7 +54,17 @@ struct policy_key {
 
 struct policy_value {
     __u32 syscall_ids[NUM_SYSCALLS];
-    __u16 protocol_flags;
 };
+
+struct network_policy_value {
+    __u32 protocol_flags; 
+    __u32 src_ip; 
+    __u32 dst_ip;         
+    __u16 src_port; 
+    __u16 dst_port;   
+    __u16 packet_size_limit; 
+    bool is_outgoing;  
+};
+
 
 #endif
