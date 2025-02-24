@@ -30,13 +30,6 @@ type LSMEvent struct {
     Data     bufsK
 }
 
-// ExtendedLSMEvent extends LSMEvent with node and container metadata.
-type ExtendedLSMEvent struct {
-    LSMEvent      LSMEvent `json:"lsmEvent"`
-    NodeName      string   `json:"nodeName"`
-    ContainerName string   `json:"containerName"`
-}
-
 // ParseLSMEvent: ringbuf에서 온 []byte → LSMEvent
 func ParseLSMEvent(data []byte) (LSMEvent, error) {
     var evt LSMEvent
