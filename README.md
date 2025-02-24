@@ -6,15 +6,14 @@
 bash ./scripts/lsm-config.sh
 sudo reboot
 bash ./scripts/install-dependencies.sh
+bash ./scripts/install-docker.sh
+sudo usermod -aG docker <user_id>
 ```
 
 ## How to Run
 
 ```sh
-cd ./yamong/bpf
-make
-cd ../../
-sudo go run ./yamong/cmd/main.go
+sudo bash ./build.sh
 ```
 
 ## Directory Structure
@@ -108,7 +107,6 @@ gomumu
 - `/pkg/kafka`
   - `kafka.go`: ringbuf에서 처리된 데이터를 kafka로 전송하는 역할
 
-
 ## How to Build bpf.c
 
 1. `yamong/pkg/eBPF`안에 `build` 디렉토리 생성
@@ -126,31 +124,34 @@ eBPF
 
 ## BPF Debug Guide
 
-1. Check if the bpf program is loaded
+1. Check if the BPF program is loaded:
 
-   ```sh
-   sudo bpftool prog show
-   ```
+```sh
+sudo bpftool prog show
+```
 
-2. Check if the bpf program is attached
+2. Check if the BPF program is attached:
 
-   ```sh
-    sudo bpftool prog list
-   ```
+```sh
+sudo bpftool prog list
+```
 
-3. Check if the bpf program is running
+3. Check if the BPF program is running:
 
-   ```sh
-   sudo bpftool prog tracelog -p <prog_id>
-   ```
+```sh
+sudo bpftool prog tracelog -p <prog_id>
+```
 
-4. Check map entries
-   ```sh
-    sudo bpftool map show
-   ```
-   ```sh
-   sudo bpftool map dump id <map_id>
-   ```
-   ```sh
-   sudo bpftool map dump id <map_id> key <key>
-   ```
+4. Check map entries:
+
+```sh
+sudo bpftool map show
+```
+
+```sh
+sudo bpftool map dump id <map_id>
+```
+
+```sh
+sudo bpftool map dump id <map_id> key <key>
+```
