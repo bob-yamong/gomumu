@@ -14,6 +14,7 @@ sudo usermod -aG docker <user_id>
 
 ```sh
 sudo bash ./build.sh
+make deploy
 ```
 
 ## Directory Structure
