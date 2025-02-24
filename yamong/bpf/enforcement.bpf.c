@@ -193,104 +193,104 @@ clear:
     return ret;
 }
 
-SEC("lsm/path_unlink")
-//삭제는 화이트리스트
-int BPF_PROG(path_unlink, struct path *path)
-{
-    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+// SEC("lsm/path_unlink")
+// //삭제는 화이트리스트
+// int BPF_PROG(path_unlink, struct path *path)
+// {
+//     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    if (!should_monitor(task, POLICY_FILE)) {
-        return 0;
-    }
+//     if (!should_monitor(task, POLICY_FILE)) {
+//         return 0;
+//     }
 
-    //bpf_printk("lsm_hook: file: path_unlink\n");
+//     //bpf_printk("lsm_hook: file: path_unlink\n");
 
-    event *e;
-    e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
-    if (!e) {
-        bpf_printk("Failed ringbuf_reserve");
-        return 0;
-    }
+//     event *e;
+//     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+//     if (!e) {
+//         bpf_printk("Failed ringbuf_reserve");
+//         return 0;
+//     }
     
-    int ret = init_context(e);
-    if (ret < 0) goto clear;
+//     int ret = init_context(e);
+//     if (ret < 0) goto clear;
 
-    e->event_id = SECID_PATH_UNLINK;
-    e -> retval = 0;
+//     e->event_id = SECID_PATH_UNLINK;
+//     e -> retval = 0;
 
-    get_process_path(e->data.source, sizeof(e->data.source));
+//     get_process_path(e->data.source, sizeof(e->data.source));
 
-    if (bpf_d_path(path, e->data.path, sizeof(e->data.path)) < 0) {
-        goto clear;
-    }
+//     if (bpf_d_path(path, e->data.path, sizeof(e->data.path)) < 0) {
+//         goto clear;
+//     }
 
-    __u32 policy_flags = match_policy(task, POLICY_FILE, e->data.path);
-    if (!policy_flags) goto clear;    
+//     __u32 policy_flags = match_policy(task, POLICY_FILE, e->data.path);
+//     if (!policy_flags) goto clear;    
  
-    if (policy_flags & POLICY_FILE_DELETE) {
-        ret = e->retval = (policy_flags & POLICY_AUDIT) ? -1 : 0; //AUDIT 플래그가 있으면 허용하지 않고 기존 정책대로 차단
-        bpf_ringbuf_submit(e, 0);
-    }else{
-        ret = -1; //차단이 기본값(화이트리스트)
-        goto clear;
-    }
+//     if (policy_flags & POLICY_FILE_DELETE) {
+//         ret = e->retval = (policy_flags & POLICY_AUDIT) ? -1 : 0; //AUDIT 플래그가 있으면 허용하지 않고 기존 정책대로 차단
+//         bpf_ringbuf_submit(e, 0);
+//     }else{
+//         ret = -1; //차단이 기본값(화이트리스트)
+//         goto clear;
+//     }
 
-    return 0;
+//     return 0;
 
-clear:
-    bpf_ringbuf_discard(e, 0);
-    return ret;
-}
+// clear:
+//     bpf_ringbuf_discard(e, 0);
+//     return ret;
+// }
 
-SEC("lsm/path_mkdir")
-//폴더 생성은 화이트 리스트
-int BPF_PROG(path_mkdir, struct path *path, umode_t mode)
-{    
-    struct task_struct *task = (struct task_struct *)bpf_get_current_task();   
+// SEC("lsm/path_mkdir")
+// //폴더 생성은 화이트 리스트
+// int BPF_PROG(path_mkdir, struct path *path, umode_t mode)
+// {    
+//     struct task_struct *task = (struct task_struct *)bpf_get_current_task();   
 
-    if (!should_monitor(task, POLICY_FILE)) {
-        return 0;
-    }
+//     if (!should_monitor(task, POLICY_FILE)) {
+//         return 0;
+//     }
 
-    //bpf_printk("lsm_hook: file: path_mkdir\n");
+//     //bpf_printk("lsm_hook: file: path_mkdir\n");
 
-    event *e;
-    e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+//     event *e;
+//     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
 
-    if (!e) {
-        bpf_printk("Failed ringbuf_reserve");
-        return 0;
-    }    
+//     if (!e) {
+//         bpf_printk("Failed ringbuf_reserve");
+//         return 0;
+//     }    
 
-    int ret = init_context(e);
-    if (ret < 0) goto clear;
+//     int ret = init_context(e);
+//     if (ret < 0) goto clear;
 
-    e -> event_id = SECID_PATH_MKDIR;
-    e -> retval = 0;
+//     e -> event_id = SECID_PATH_MKDIR;
+//     e -> retval = 0;
 
-    get_process_path(e->data.source, sizeof(e->data.source));
+//     get_process_path(e->data.source, sizeof(e->data.source));
 
-    if (bpf_d_path(path, e->data.path, sizeof(e->data.path)) < 0) {
-        goto clear;
-    }
+//     if (bpf_d_path(path, e->data.path, sizeof(e->data.path)) < 0) {
+//         goto clear;
+//     }
 
-    __u32 policy_flags = match_policy(task, POLICY_FILE,e->data.path);
-    if (!policy_flags) goto clear;
+//     __u32 policy_flags = match_policy(task, POLICY_FILE,e->data.path);
+//     if (!policy_flags) goto clear;
 
-    if (policy_flags & POLICY_FILE_APPEND) {
-        ret = e->retval = (policy_flags & POLICY_AUDIT) ? -1 : 0; //해당 경로가 선언이 되어있고, 그 플래그가 파일 생성에 대한 플래그가 있을 때
-        bpf_ringbuf_submit(e, 0);
-    }else{
-        ret = -1;
-        goto clear;
-    }
+//     if (policy_flags & POLICY_FILE_APPEND) {
+//         ret = e->retval = (policy_flags & POLICY_AUDIT) ? -1 : 0; //해당 경로가 선언이 되어있고, 그 플래그가 파일 생성에 대한 플래그가 있을 때
+//         bpf_ringbuf_submit(e, 0);
+//     }else{
+//         ret = -1;
+//         goto clear;
+//     }
 
-    return 0;
+//     return 0;
 
-clear:
-    bpf_ringbuf_discard(e, 0);
-    return ret;
-}
+// clear:
+//     bpf_ringbuf_discard(e, 0);
+//     return ret;
+// }
 
 // SEC("lsm/path_rename")
 // //이름 변경은 화이트 리스트
