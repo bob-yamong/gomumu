@@ -12,19 +12,23 @@ import (
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
+	// "github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
 //go:embed build/tracepoint.bpf.o
 var tpBPFObjects []byte
 
-// tracepointObjects 구조체에 NetDevXmit, NetDevRx 추가
+// tracepointObjects: .bpf.o 안에 있는 map/prog에 매핑되는 구조체
 type tracepointObjects struct {
 	Rb         *ebpf.Map     `ebpf:"rb"`
 	SyscallMap *ebpf.Map     `ebpf:"syscall_map"`
+	NetworkMap *ebpf.Map     `ebpf:"network_map"`
 	SysEnter   *ebpf.Program `ebpf:"sys_enter"`
-	NetDevXmit *ebpf.Program `ebpf:"trace_net_dev_xmit"`
-	NetDevRx   *ebpf.Program `ebpf:"trace_net_dev_rx"`
+	NetDevXmit *ebpf.Program `ebpf:"trace_net_dev_xmit"` 
+	NetDevRx   *ebpf.Program `ebpf:"trace_net_dev_rx"`   
 }
+
+
 
 // Close method to free all resources
 func (o *tracepointObjects) Close() error {
@@ -34,6 +38,11 @@ func (o *tracepointObjects) Close() error {
 	if o.SyscallMap != nil {
 		if err := o.SyscallMap.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("syscall_map close: %w", err))
+		}
+	}
+	if o.NetworkMap != nil { 
+		if err := o.NetworkMap.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("network_map close: %w", err))
 		}
 	}
 	if o.Rb != nil {
@@ -48,8 +57,8 @@ func (o *tracepointObjects) Close() error {
 		prog *ebpf.Program
 	}{
 		{"sys_enter", o.SysEnter},
-		{"trace_net_dev_xmit", o.NetDevXmit},
-		{"trace_net_dev_rx", o.NetDevRx},
+		{"trace_net_dev_xmit", o.NetDevXmit}, 
+		{"trace_net_dev_rx", o.NetDevRx},    
 	}
 
 	for _, p := range progs {
@@ -60,12 +69,15 @@ func (o *tracepointObjects) Close() error {
 		}
 	}
 
+	// errors.Join( ... )는 Go 1.20+에서 사용 가능
 	return errors.Join(errs...)
 }
 
 type TracepointManager struct {
 	objs   *tracepointObjects
 	link   link.Link       // tracepoint attach 결과
+	xmitlnk link.Link       // network tp attach 결과
+	rxlnk   link.Link       // network tp attach 결과
 	ring   *ringbuf.Reader // ringbuf reader
 	events chan []byte
 	quit   chan struct{}
@@ -88,47 +100,69 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 		return nil, fmt.Errorf("failed to load and assign: %w", err)
 	}
 
-	// Attach sys_enter tracepoint
-	sysEnterLink, err := link.Tracepoint("raw_syscalls", "sys_enter", objs.SysEnter, nil)
-	if err != nil {
-		objs.Close()
-		return nil, fmt.Errorf("failed to attach sys_enter tracepoint: %w", err)
+	// 3-1) "raw_syscalls:sys_enter" tracepoint에 attach
+	if objs.SysEnter.Type() != ebpf.TracePoint {
+		// 혹시 모를 타입 검사
+		return nil, fmt.Errorf("program is not TracePoint type: %s", objs.SysEnter.Type())
 	}
 
-	// Attach net_dev_xmit tracepoint
-	netDevXmitLink, err := link.Tracepoint("net", "net_dev_xmit", objs.NetDevXmit, nil)
+	lnk, err := link.Tracepoint("raw_syscalls", "sys_enter", objs.SysEnter, nil)
 	if err != nil {
-		sysEnterLink.Close()
+		// attach 실패 시 자원 해제
+		objs.Close()
+		return nil, fmt.Errorf("failed to attach tracepoint: %w", err)
+	}
+
+	// 3-2) "net:net_dev_xmit" tracepoint에 attach
+	if objs.NetDevXmit.Type() != ebpf.TracePoint {
+		return nil, fmt.Errorf("program is not TracePoint type: %s", objs.NetDevXmit.Type())
+	}
+
+	xmitlnk, err := link.Tracepoint("net", "net_dev_xmit", objs.NetDevXmit, nil)
+	if err != nil {
+		lnk.Close()
 		objs.Close()
 		return nil, fmt.Errorf("failed to attach net_dev_xmit tracepoint: %w", err)
 	}
 
-	// Attach net_dev_rx tracepoint
-	netDevRxLink, err := link.Tracepoint("net", "net_dev_rx", objs.NetDevRx, nil)
+	// 3-3 "net:net_dev_rx" tracepoint에 attach
+	if objs.NetDevRx.Type() != ebpf.TracePoint {
+		return nil, fmt.Errorf("program is not TracePoint type: %s", objs.NetDevRx.Type())
+	}
+
+	rxlnk, err := link.Tracepoint("net", "net_dev_rx", objs.NetDevRx, nil)
 	if err != nil {
-		sysEnterLink.Close()
-		netDevXmitLink.Close()
+		lnk.Close()
+		xmitlnk.Close()
 		objs.Close()
 		return nil, fmt.Errorf("failed to attach net_dev_rx tracepoint: %w", err)
 	}
 
+	// 4) 정책 초기화 (policy.go 쪽)
+	// if err := policy.InitDefaultTPPolicy(objs.SyscallMap); err != nil {
+	//	objs.Close()
+	//	return nil, fmt.Errorf("policy init failed: %w", err)
+	// }
+
 	// 5) ringbuf 맵 열기, cilium/ebpf의 ringbuf 패키지 사용하여 Reader 객체 생성
 	rbReader, err := ringbuf.NewReader(objs.Rb)
 	if err != nil {
-		sysEnterLink.Close()
-		netDevXmitLink.Close()
-		netDevRxLink.Close()
+		lnk.Close()
+		xmitlnk.Close()
+		rxlnk.Close()
 		objs.Close()
 		return nil, fmt.Errorf("ringbuf.NewReader: %w", err)
 	}
 
 	// 6) 매니저 생성
 	mgr := &TracepointManager{
-		objs:   &objs,
-		link:   sysEnterLink, // sys_enter만 기존처럼 저장
-		ring:   rbReader,
-		events: make(chan []byte, 1024),
-		quit:   make(chan struct{}),
+		objs:           &objs,
+		link:           lnk,
+		xmitlnk: 		xmitlnk,
+		rxlnk:   		rxlnk,
+		ring:           rbReader,
+		events:         make(chan []byte, 1024),
+		quit:           make(chan struct{}),
 	}
 
 	// 별도 고루틴에서 ringbuf를 계속 읽기
@@ -145,9 +179,13 @@ func (m *TracepointManager) run() {
 		case <-m.quit:
 			return
 		default:
+			// cilium/ebpf: NewReader를 호출할 때 ReaderOptions를 넘길 수 있는데, PollTimeout 값을 지정하지 않으면 기본 타임아웃(1초)으로 동작
+			// CPU 부하 방지를 위해 PollTimeout을 설정 가능 (예: setDeadline, 현재 100ms)
 			m.ring.SetDeadline(time.Now().Add(100 * time.Millisecond))
+			// 이러한 기능 덕분에 EAGAIN일 때 continue로 반복해서 CPU를 태우는 busy loop 방지가 됨
 			rec, err := m.ring.Read()
 			if err != nil {
+				// EAGAIN 등 에러면 재시도
 				continue
 			}
 			m.events <- rec.RawSample
@@ -161,28 +199,40 @@ func (m *TracepointManager) EventsChan() <-chan []byte {
 }
 
 func (m *TracepointManager) Close() error {
-	// 고루틴 종료
-	close(m.quit)
+    // 1️) 고루틴 종료
+    close(m.quit)
 
-	var errs []error
+    var errs []error
 
-	// link detach
-	if m.link != nil {
-		if err := m.link.Close(); err != nil {
-			log.Printf("failed to close link: %v", err)
-		}
-	}
-	// ringbuf 닫기
-	if m.ring != nil {
-		if err := m.ring.Close(); err != nil {
-			log.Printf("failed to close ring: %v", err)
-		}
-	}
-	// eBPF objs(프로그램, 맵) 닫기
-	if err := m.objs.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("objects close error: %w", err))
-		log.Printf("failed to close objects: %v", err)
-	}
+    // 2) 트레이스포인트 링크 해제
+    if m.link != nil {
+        if err := m.link.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("failed to close link: %w", err))
+        }
+    }
+    if m.xmitlnk != nil {
+        if err := m.xmitlnk.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("failed to close net_dev_xmit link: %w", err))
+        }
+    }
+    if m.rxlnk != nil {
+        if err := m.rxlnk.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("failed to close net_dev_rx link: %w", err))
+        }
+    }
 
-	return nil
+    // 3) ringbuf 해제
+    if m.ring != nil {
+        if err := m.ring.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("failed to close ringbuf: %w", err))
+        }
+    }
+
+    // 4) eBPF objs 해제
+    if err := m.objs.Close(); err != nil {
+        errs = append(errs, fmt.Errorf("objects close error: %w", err))
+    }
+
+    //오류가 있다면 반환
+    return errors.Join(errs...)
 }
