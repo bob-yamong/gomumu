@@ -37,16 +37,18 @@ spec:
           metadata:
             type: object
           spec:
-            description: PolicySpec defines the desired state of Policy
+            description: PolicySpec defines the desired state of Polic식
             properties:
               apiVersion:
                 type: string
-              containers:
+              classification:
+                type: string
+              name:
+                type: string
+              policies:
                 items:
-                  description: ContainerPolicy defines container-specific policy configuration
+                  description: TargetPolicy defines target-specific policy configuration
                   properties:
-                    containerName:
-                      type: string
                     lsmPolicies:
                       description: LsmPolicy defines LSM policy configuration
                       properties:
@@ -121,8 +123,6 @@ spec:
                       - network
                       - process
                       type: object
-                    rawTpPolicy:
-                      type: boolean
                     tracepointPolicy:
                       description: TracepointPolicy defines tracepoint policy configuration
                       properties:
@@ -134,18 +134,21 @@ spec:
                       - syscalls
                       type: object
                   required:
-                  - containerName
                   - lsmPolicies
-                  - rawTpPolicy
                   - tracepointPolicy
                   type: object
                 type: array
-              name:
+              priority:
+                type: integer
+              targetName:
                 type: string
             required:
             - apiVersion
-            - containers
+            - classification
             - name
+            - policies
+            - priority
+            - targetName
             type: object
           status:
             description: PolicyStatus defines the observed state of Policy

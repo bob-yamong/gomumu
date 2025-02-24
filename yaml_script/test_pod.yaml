@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: podtest-passwd
+spec:
+  containers:
+  - name: test-container
+    image: ubuntu:20.04
+    command: ["/bin/bash", "-c", "while true; do sleep 3600; done"]
+    # 또는 command: ["tail", "-f", "/dev/null"]
