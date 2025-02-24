@@ -1,40 +1,55 @@
 package util
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
+
+	"github.com/containerd/containerd"
+	"github.com/containerd/containerd/namespaces"
 )
 
-// GetContainerName searches the host's proc filesystem (mounted at "/host/proc")
-// for a process with matching pid and mount namespaces. It returns a container
-// identifier (or name) if found.
-func GetContainerName(targetPidNS, targetMntNS uint32) (string, error) {
-	// Convert numeric namespace IDs to the expected string format.
+// GetContainerNameUsingContainerd uses the containerd client to resolve the container name
+// given the target PID and mount namespace IDs. It assumes the host's proc filesystem is
+// mounted at "/host/proc" and that containerd's socket is available at "/run/containerd/containerd.sock".
+func GetContainerNameUsingContainerd(targetPidNS, targetMntNS uint32) (string, error) {
+	// Connect to containerd.
+	client, err := containerd.New("/run/containerd/containerd.sock")
+	if err != nil {
+		return "", fmt.Errorf("failed to connect to containerd: %w", err)
+	}
+	defer client.Close()
+
+	// Use the appropriate namespace; "k8s.io" is typical for Kubernetes.
+	ctx := namespaces.WithNamespace(context.Background(), "k8s.io")
+
+	// List containers.
+	containers, err := client.Containers(ctx)
+	if err != nil {
+		return "", fmt.Errorf("failed to list containers: %w", err)
+	}
+
+	// Format target namespace strings as they appear in /proc.
 	targetPidNsStr := fmt.Sprintf("pid:[%d]", targetPidNS)
 	targetMntNsStr := fmt.Sprintf("mnt:[%d]", targetMntNS)
 
-	// Use the host's proc directory mounted at /host/proc.
 	hostProcDir := "/host/proc"
-	procEntries, err := os.ReadDir(hostProcDir)
-	if err != nil {
-		return "", fmt.Errorf("reading %s: %w", hostProcDir, err)
-	}
-
-	for _, entry := range procEntries {
-		if !entry.IsDir() {
-			continue
-		}
-		pid := entry.Name()
-		// Skip non-numeric directories.
-		if _, err := strconv.Atoi(pid); err != nil {
-			continue
+	for _, container := range containers {
+		// Get the container's running task.
+		task, err := container.Task(ctx, nil)
+		if err != nil {
+			continue // skip containers with no running task
 		}
 
-		pidNsPath := filepath.Join(hostProcDir, pid, "ns", "pid")
-		mntNsPath := filepath.Join(hostProcDir, pid, "ns", "mnt")
+		// Get the PID of the container's task.
+		pid := task.Pid()
+		pidStr := strconv.Itoa(int(pid))
+
+		// Read namespace symlinks from the host's proc filesystem.
+		pidNsPath := filepath.Join(hostProcDir, pidStr, "ns", "pid")
+		mntNsPath := filepath.Join(hostProcDir, pidStr, "ns", "mnt")
 
 		pidNsVal, err := os.Readlink(pidNsPath)
 		if err != nil {
@@ -44,36 +59,22 @@ func GetContainerName(targetPidNS, targetMntNS uint32) (string, error) {
 		if err != nil {
 			continue
 		}
-		if pidNsVal == targetPidNsStr && mntNsVal == targetMntNsStr {
-			// If namespaces match, read the cgroup file to try to extract container info.
-			cgroupPath := filepath.Join(hostProcDir, pid, "cgroup")
-			data, err := os.ReadFile(cgroupPath)
-			if err != nil {
-				continue
-			}
-			containerID := parseContainerID(string(data))
-			if containerID != "" {
-				return containerID, nil
-			}
-		}
-	}
-	return "", fmt.Errorf("container not found for target pid ns %s and mnt ns %s", targetPidNsStr, targetMntNsStr)
-}
 
-// parseContainerID is a placeholder for extracting a container identifier from the cgroup data.
-// You will need to adapt this depending on whether you use Docker, containerd, etc.
-func parseContainerID(cgroupData string) string {
-	lines := strings.Split(cgroupData, "\n")
-	for _, line := range lines {
-		if strings.Contains(line, "docker") || strings.Contains(line, "cri-containerd") {
-			parts := strings.Split(line, "/")
-			if len(parts) > 0 {
-				candidate := parts[len(parts)-1]
-				if len(candidate) >= 12 { // Docker container IDs are at least 12 characters.
-					return candidate
-				}
+		// Check if both namespace values match.
+		if pidNsVal == targetPidNsStr && mntNsVal == targetMntNsStr {
+			// Retrieve container information.
+			info, err := container.Info(ctx)
+			if err != nil {
+				return "", fmt.Errorf("failed to get container info: %w", err)
 			}
+			// Use the Kubernetes container name label if available.
+			if name, ok := info.Labels["io.kubernetes.container.name"]; ok {
+				return name, nil
+			}
+			// Fallback: return the container ID.
+			return container.ID(), nil
 		}
 	}
-	return ""
+
+	return "", fmt.Errorf("no matching container found for target pid ns %s and mnt ns %s", targetPidNsStr, targetMntNsStr)
 }
