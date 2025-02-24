@@ -58,19 +58,20 @@ type TracepointPolicy struct {
 	Syscalls []string `json:"syscalls"`
 }
 
-// ContainerPolicy defines container-specific policy configuration
-type ContainerPolicy struct {
-	ContainerName    string           `json:"containerName"`
-	RawTpPolicy      bool             `json:"rawTpPolicy"`
+// TargetPolicy defines target-specific policy configuration
+type TargetPolicy struct {
 	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
 	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
 }
 
-// PolicySpec defines the desired state of Policy
+// PolicySpec defines the desired state of Polic식
 type PolicySpec struct {
-	ApiVersion string            `json:"apiVersion"`
-	Name       string            `json:"name"`
-	Containers []ContainerPolicy `json:"containers"`
+	ApiVersion     string         `json:"apiVersion"`
+	Name           string         `json:"name"`
+	Classification string         `json:"classification"` // 'pods', 'containers', 'namespace', 'labels'
+	TargetName     string         `json:"targetName"`     // regex match target name
+	Priority       int            `json:"priority"`       // Lower number means higher priority, default is 3
+	Policies       []TargetPolicy `json:"policies"`
 }
 
 // PolicyStatus defines the observed state of Policy
