@@ -170,7 +170,7 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 			if i >= MAX_UID_LIST {
 				break
 			}
-			policy.Uid[i] = int32(uid)
+			policy.Uid[i] = uint32(uid)
 		}
 
 		value.FilePolicies[value.NumFilePolicies] = policy
@@ -191,7 +191,14 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 			policy.IP = binary.BigEndian.Uint32(ip)
 		}
 
-		policy.Port = uint16(netPolicy.Port)
+		if netPolicy.Port < 0 || netPolicy.Port > 65535 {
+			return fmt.Errorf("port value out of range: %d", netPolicy.Port)
+		}
+		policy.Port = uint16(netPolicy.Port)	
+
+		if netPolicy.Protocol < 0 || netPolicy.Protocol > 255 {
+			return fmt.Errorf("protocol value out of range: %d", netPolicy.Protocol)
+		}
 		policy.Protocol = uint8(netPolicy.Protocol)
 
 		// Convert flags
@@ -213,7 +220,7 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 			if i >= MAX_UID_LIST {
 				break
 			}
-			policy.Uid[i] = int32(uid)
+			policy.Uid[i] = uint32(uid)
 		}
 
 		value.NetworkPolicies[value.NumNetworkPolicies] = policy
@@ -250,7 +257,7 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 			if i >= MAX_UID_LIST {
 				break
 			}
-			policy.Uid[i] = int32(uid)
+			policy.Uid[i] = uint32(uid)
 		}
 
 		value.ProcessPolicies[value.NumProcessPolicies] = policy
