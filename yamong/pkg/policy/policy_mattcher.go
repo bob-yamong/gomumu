@@ -153,17 +153,32 @@ func matchPodToPolicies(pd *common.PodDetail) {
 			// classification에 따라 다른 매칭 로직 적용
 			switch policy.Spec.Classification {
 			case "container":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName); err == nil && matched {
+				matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName)
+				if err != nil {
+					log.Printf("regex match error in containerName '%s': %v", container.ContainerName, err)
+					continue
+				}
+				if matched {
 					isMatched = true
 				}
 
 			case "pod":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.PodName); err == nil && matched {
+				matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.PodName)
+				if err != nil {
+					log.Printf("regex match error in podName '%s': %v", pd.Spec.PodName, err)
+					continue
+				}
+				if matched {
 					isMatched = true
 				}
 
 			case "namespace":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.Namespace); err == nil && matched {
+				matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.Namespace)
+				if err != nil {
+					log.Printf("regex match error in namespace '%s': %v", pd.Spec.Namespace, err)
+					continue
+				}
+				if matched {
 					isMatched = true
 				}
 
@@ -208,17 +223,32 @@ func matchPolicyToAllPods(policy *common.Policy) {
 			// classification에 따라 다른 매칭 로직 적용
 			switch policy.Spec.Classification {
 			case "container":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName); err == nil && matched {
+				matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName)
+				if err != nil {
+					log.Printf("regex match error in containerName '%s': %v", container.ContainerName, err)
+					continue
+				}
+				if matched {
 					isMatched = true
 				}
 
 			case "pod":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.PodName); err == nil && matched {
+				matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.PodName)
+				if err != nil {
+					log.Printf("regex match error in podName '%s': %v", pod.Spec.PodName, err)
+					continue
+				}
+				if matched {
 					isMatched = true
 				}
 
 			case "namespace":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.Namespace); err == nil && matched {
+				matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.Namespace)
+				if err != nil {
+					log.Printf("regex match error in namespace '%s': %v", pod.Spec.Namespace, err)
+					continue
+				}
+				if matched {
 					isMatched = true
 				}
 
