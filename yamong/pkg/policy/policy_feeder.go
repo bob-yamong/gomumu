@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"log"
+	"math"
 	"net"
 
 	"github.com/bob-yamong/gomumu/yamong/common"
@@ -170,6 +171,9 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 			if i >= MAX_UID_LIST {
 				break
 			}
+			if uid < 0 || uid > math.MaxUint32 {
+				return fmt.Errorf("uid value out of range: %d", uid)
+			}
 			policy.Uid[i] = uint32(uid)
 		}
 
@@ -191,12 +195,12 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 			policy.IP = binary.BigEndian.Uint32(ip)
 		}
 
-		if netPolicy.Port < 0 || netPolicy.Port > 65535 {
+		if netPolicy.Port < 0 || netPolicy.Port > math.MaxUint16 {
 			return fmt.Errorf("port value out of range: %d", netPolicy.Port)
 		}
 		policy.Port = uint16(netPolicy.Port)	
 
-		if netPolicy.Protocol < 0 || netPolicy.Protocol > 255 {
+		if netPolicy.Protocol < 0 || netPolicy.Protocol > math.MaxUint8 {
 			return fmt.Errorf("protocol value out of range: %d", netPolicy.Protocol)
 		}
 		policy.Protocol = uint8(netPolicy.Protocol)
@@ -219,6 +223,9 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 		for i, uid := range netPolicy.UID {
 			if i >= MAX_UID_LIST {
 				break
+			}
+			if uid < 0 || uid > math.MaxUint32 {
+				return fmt.Errorf("uid value out of range: %d", uid)
 			}
 			policy.Uid[i] = uint32(uid)
 		}
@@ -256,6 +263,9 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 		for i, uid := range procPolicy.UID {
 			if i >= MAX_UID_LIST {
 				break
+			}
+			if uid < 0 || uid > math.MaxUint32 {
+				return fmt.Errorf("uid value out of range: %d", uid)
 			}
 			policy.Uid[i] = uint32(uid)
 		}
