@@ -1,8 +1,8 @@
-package policy
+package main
 
 import (
 	"fmt"
-
+	
 	"github.com/cilium/ebpf"
 )
 
@@ -12,44 +12,45 @@ const (
 
 // TPPolicyValue: 한 컨테이너(Pid/Mnt NS)에 대한 모니터링 할 시스템 콜 정책
 type TPPolicyValue struct {
-    Syscalls [NUM_SYSCALLS]uint32
+	Syscalls [NUM_SYSCALLS]uint32
 }
 
 // NetworkPolicyValue 네트워크 정책
 type NetworkPolicyValue struct {
-	ProtocolFlags   uint32 // 허용할 프로토콜 (TCP, UDP, ICMP 등)
-	SrcIP           uint32 // 허용할 출발지 IP (0이면 제한 없음)
-	DstIP           uint32 // 허용할 목적지 IP (0이면 제한 없음)
-	SrcPort         uint16 // 허용할 출발지 포트 (0이면 제한 없음)
-	DstPort         uint16 // 허용할 목적지 포트 (0이면 제한 없음)
-	PacketSizeLimit uint16 // 최대 허용 패킷 크기 (0이면 제한 없음)
-	IsOutgoing      bool   // true면 Outbound 트래픽만 허용
+    ProtocolFlags   uint32 // 4 bytes
+    SrcIP           uint32 // 4 bytes
+    DstIP           uint32 // 4 bytes
+    SrcPort         uint16 // 2 bytes
+    DstPort         uint16 // 2 bytes
+    PacketSizeLimit uint16 // 2 bytes
+    IsOutgoing      uint8  // 1 byte
+    _               [1]byte // 패딩: 1바이트
 }
 
 
 // InitDefaultTPPolicy: 예시로 syscallMap에 임의 정책 넣기
 func InitDefaultTPPolicy(syscallMap *ebpf.Map) error {
-    if syscallMap == nil {
-        return fmt.Errorf("policyMap is nil")
-    }
+	if syscallMap == nil {
+		return fmt.Errorf("policyMap is nil")
+	}
 
-    key := PolicyKey{
-        PidNsID: 4026532712,
-        MntNsID: 4026532709,
-    }
+	key := PolicyKey{
+		PidNsID: 4026532958,
+		MntNsID: 4026532955,
+	}
+	value := TPPolicyValue{}
+	value.Syscalls[2] = 1
+	value.Syscalls[8] = 1
+	value.Syscalls[9] = 1
+	value.Syscalls[47] = 1
+	value.Syscalls[257] = 1
 
-    value := TPPolicyValue{}
-    value.Syscalls[2] = 1
-    value.Syscalls[8] = 1
-    value.Syscalls[9] = 1
-    value.Syscalls[47] = 1
-    value.Syscalls[257] = 1
-
-    if err := syscallMap.Put(key, value); err != nil {
-        return fmt.Errorf("syscall map put failed: %w", err)
-    }
-    return nil
+	if err := syscallMap.Put(key, value); err != nil {
+		return fmt.Errorf("syscall map put failed: %w", err)
+	}
+	return nil
 }
+
 
 func InitDefaultNetworkPolicy(networkMap *ebpf.Map) error {
 	if networkMap == nil {
@@ -57,18 +58,17 @@ func InitDefaultNetworkPolicy(networkMap *ebpf.Map) error {
 	}
 
 	key := PolicyKey{
-		PidNsID: 4026532712,
-		MntNsID: 4026532709,
+		PidNsID: 4026532958,
+		MntNsID: 4026532955,
 	}
-
 	netValue := NetworkPolicyValue{}
-	netValue.ProtocolFlags = (1 << 6) | (1 << 17) | (1 << 1) 
-	netValue.SrcIP = 0       
-	netValue.DstIP = 0    
-	netValue.SrcPort = 0       
-	netValue.DstPort = 0       
-	netValue.PacketSizeLimit = 1500 
-	netValue.IsOutgoing = true 
+	netValue.ProtocolFlags = (1 << 6) | (1 << 17) | (1 << 1)
+	netValue.SrcIP = 0
+	netValue.DstIP = 0
+	netValue.SrcPort = 0
+	netValue.DstPort = 0
+	netValue.PacketSizeLimit = 1500
+	netValue.IsOutgoing = 1 // true 대신 1로 변경
 
 	if err := networkMap.Put(key, netValue); err != nil {
 		return fmt.Errorf("network map put failed: %w", err)
@@ -76,3 +76,4 @@ func InitDefaultNetworkPolicy(networkMap *ebpf.Map) error {
 
 	return nil
 }
+
