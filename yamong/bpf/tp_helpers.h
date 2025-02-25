@@ -81,7 +81,7 @@ static __always_inline struct event_t *ring_buffer(struct current_task ct) {
     return e;
 }
 
-static inline int process_packet(struct trace_event_raw_net_dev_xmit *ctx, bool is_outbound) {
+static inline int process_packet(void *ctx, bool is_outbound) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
     struct current_task ct = init_context(0, task);
@@ -90,90 +90,183 @@ static inline int process_packet(struct trace_event_raw_net_dev_xmit *ctx, bool 
         return 0;
     }
 
-    struct sk_buff *skb = BPF_CORE_READ(ctx, skbaddr);
-    if (!skb) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
-
-    e->packet_size = BPF_CORE_READ(skb, len);
-    e->protocol = BPF_CORE_READ(skb, protocol);
-    __u16 network_header = BPF_CORE_READ(skb, network_header);
-    unsigned char *head = BPF_CORE_READ(skb, head);
-
-    struct ethhdr eth = {};
-    if (bpf_probe_read_kernel(&eth, sizeof(eth), head) == 0) {
-        __builtin_memcpy(e->mac_src, eth.h_source, 6);
-        __builtin_memcpy(e->mac_dst, eth.h_dest, 6);
-    }
-
-    struct iphdr ip = {};
-    if (bpf_probe_read_kernel(&ip, sizeof(ip), head + network_header) == 0) {
-        e->src_ip = ip.saddr;
-        e->dst_ip = ip.daddr;
-    }
-
-    struct policy_key key = {
-        .pid_ns_id = ct.pid_ns_id,
-        .mnt_ns_id = ct.mnt_ns_id
-    };
-
-    struct network_policy_value *value = bpf_map_lookup_elem(&network_map, &key);
-    if (!value) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
-
-    //프로토콜 필터링
-    if (!(value->protocol_flags & (1 << bpf_ntohs(e->protocol)))) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
-
-    //출발지/목적지 IP 검사 (0이면 모든 IP 허용)
-    if ((value->src_ip != 0 && value->src_ip != e->src_ip) ||
-        (value->dst_ip != 0 && value->dst_ip != e->dst_ip)) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
-
-    e->is_outgoing = is_outbound;
-
-    if (e->protocol == IPPROTO_ICMP) {
-        struct icmphdr icmp = {};
-        if (bpf_probe_read_kernel(&icmp, sizeof(icmp), head + network_header + sizeof(ip)) == 0) {
-            e->port = icmp.type;
+    if (is_outbound) {
+        // 송신 패킷 처리 (trace_event_raw_net_dev_xmit)
+        struct trace_event_raw_net_dev_xmit *xmit_ctx = ctx;
+        struct sk_buff *skb = BPF_CORE_READ(xmit_ctx, skbaddr);
+        if (!skb) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
         }
-    } else if (e->protocol == IPPROTO_TCP) {
-        struct tcphdr tcp = {};
-        if (bpf_probe_read_kernel(&tcp, sizeof(tcp), head + network_header + sizeof(ip)) == 0) {
-            e->port = bpf_ntohs(tcp.dest);
+
+        e->packet_size = BPF_CORE_READ(skb, len);
+        e->protocol = BPF_CORE_READ(skb, protocol);
+        __u16 network_header = BPF_CORE_READ(skb, network_header);
+        unsigned char *head = BPF_CORE_READ(skb, head);
+
+        struct ethhdr eth = {};
+        if (bpf_probe_read_kernel(&eth, sizeof(eth), head) == 0) {
+            __builtin_memcpy(e->mac_src, eth.h_source, 6);
+            __builtin_memcpy(e->mac_dst, eth.h_dest, 6);
         }
-    } else if (e->protocol == IPPROTO_UDP) {
-        struct udphdr udp = {};
-        if (bpf_probe_read_kernel(&udp, sizeof(udp), head + network_header + sizeof(ip)) == 0) {
-            e->port = bpf_ntohs(udp.dest);
+
+        struct iphdr ip = {};
+        if (bpf_probe_read_kernel(&ip, sizeof(ip), head + network_header) == 0) {
+            e->src_ip = ip.saddr;
+            e->dst_ip = ip.daddr;
         }
+
+        struct policy_key key = {
+            .pid_ns_id = ct.pid_ns_id,
+            .mnt_ns_id = ct.mnt_ns_id
+        };
+
+        struct network_policy_value *value = bpf_map_lookup_elem(&network_map, &key);
+        if (!value) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        // 프로토콜 필터링
+        if (!(value->protocol_flags & (1 << bpf_ntohs(e->protocol)))) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        // 출발지/목적지 IP 검사 (0이면 모든 IP 허용)
+        if ((value->src_ip != 0 && value->src_ip != e->src_ip) ||
+            (value->dst_ip != 0 && value->dst_ip != e->dst_ip)) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        e->is_outgoing = is_outbound;
+
+        // 프로토콜에 따른 포트 처리
+        if (e->protocol == IPPROTO_ICMP) {
+            struct icmphdr icmp = {};
+            if (bpf_probe_read_kernel(&icmp, sizeof(icmp), head + network_header + sizeof(ip)) == 0) {
+                e->port = icmp.type;
+            }
+        } else if (e->protocol == IPPROTO_TCP) {
+            struct tcphdr tcp = {};
+            if (bpf_probe_read_kernel(&tcp, sizeof(tcp), head + network_header + sizeof(ip)) == 0) {
+                e->port = bpf_ntohs(tcp.dest);
+            }
+        } else if (e->protocol == IPPROTO_UDP) {
+            struct udphdr udp = {};
+            if (bpf_probe_read_kernel(&udp, sizeof(udp), head + network_header + sizeof(ip)) == 0) {
+                e->port = bpf_ntohs(udp.dest);
+            }
+        } else {
+            e->port = 0;
+        }
+
+        // 포트 필터링 (0이면 모든 포트 허용)
+        if ((value->src_port != 0 && value->src_port != e->port) ||
+            (value->dst_port != 0 && value->dst_port != e->port)) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        // 패킷 크기 검사
+        if (value->packet_size_limit != 0 && e->packet_size > value->packet_size_limit) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        bpf_ringbuf_submit(e, 0);
+        return 0;
     } else {
-        e->port = 0;
-    }
+        // 수신 패킷 처리 (trace_event_raw_net_dev_rx_verbose_template)
+        struct trace_event_raw_net_dev_rx_verbose_template *rx_ctx = ctx;
+        struct sk_buff *skb = BPF_CORE_READ(rx_ctx, skbaddr);
+        if (!skb) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
 
-    //포트 필터링 (0이면 모든 포트 허용)
-    if ((value->src_port != 0 && value->src_port != e->port) ||
-        (value->dst_port != 0 && value->dst_port != e->port)) {
-        bpf_ringbuf_discard(e, 0);
+        e->packet_size = BPF_CORE_READ(skb, len);
+        e->protocol = BPF_CORE_READ(skb, protocol);
+        __u16 network_header = BPF_CORE_READ(skb, network_header);
+        unsigned char *head = BPF_CORE_READ(skb, head);
+
+        struct ethhdr eth = {};
+        if (bpf_probe_read_kernel(&eth, sizeof(eth), head) == 0) {
+            __builtin_memcpy(e->mac_src, eth.h_source, 6);
+            __builtin_memcpy(e->mac_dst, eth.h_dest, 6);
+        }
+
+        struct iphdr ip = {};
+        if (bpf_probe_read_kernel(&ip, sizeof(ip), head + network_header) == 0) {
+            e->src_ip = ip.saddr;
+            e->dst_ip = ip.daddr;
+        }
+
+        struct policy_key key = {
+            .pid_ns_id = ct.pid_ns_id,
+            .mnt_ns_id = ct.mnt_ns_id
+        };
+
+        struct network_policy_value *value = bpf_map_lookup_elem(&network_map, &key);
+        if (!value) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        // 프로토콜 필터링
+        if (!(value->protocol_flags & (1 << bpf_ntohs(e->protocol)))) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        // 출발지/목적지 IP 검사 (0이면 모든 IP 허용)
+        if ((value->src_ip != 0 && value->src_ip != e->src_ip) ||
+            (value->dst_ip != 0 && value->dst_ip != e->dst_ip)) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        e->is_outgoing = is_outbound;
+
+        // 프로토콜에 따른 포트 처리
+        if (e->protocol == IPPROTO_ICMP) {
+            struct icmphdr icmp = {};
+            if (bpf_probe_read_kernel(&icmp, sizeof(icmp), head + network_header + sizeof(ip)) == 0) {
+                e->port = icmp.type;
+            }
+        } else if (e->protocol == IPPROTO_TCP) {
+            struct tcphdr tcp = {};
+            if (bpf_probe_read_kernel(&tcp, sizeof(tcp), head + network_header + sizeof(ip)) == 0) {
+                e->port = bpf_ntohs(tcp.dest);
+            }
+        } else if (e->protocol == IPPROTO_UDP) {
+            struct udphdr udp = {};
+            if (bpf_probe_read_kernel(&udp, sizeof(udp), head + network_header + sizeof(ip)) == 0) {
+                e->port = bpf_ntohs(udp.dest);
+            }
+        } else {
+            e->port = 0;
+        }
+
+        // 포트 필터링 (0이면 모든 포트 허용)
+        if ((value->src_port != 0 && value->src_port != e->port) ||
+            (value->dst_port != 0 && value->dst_port != e->port)) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        // 패킷 크기 검사
+        if (value->packet_size_limit != 0 && e->packet_size > value->packet_size_limit) {
+            bpf_ringbuf_discard(e, 0);
+            return 0;
+        }
+
+        bpf_ringbuf_submit(e, 0);
         return 0;
     }
-
-    //패킷 크기 검사
-    if (value->packet_size_limit != 0 && e->packet_size > value->packet_size_limit) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
-
-    bpf_ringbuf_submit(e, 0);
-    return 0;
 }
+
 
 
 #endif
