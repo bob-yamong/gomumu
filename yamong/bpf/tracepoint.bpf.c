@@ -59,13 +59,14 @@ int trace_net_dev_xmit(struct trace_event_raw_net_dev_xmit *ctx) {
     return process_packet(ctx, true);
 }
 
-SEC("tracepoint/net/net_dev_rx")
-int trace_net_dev_rx(struct trace_event_raw_net_dev_xmit *ctx) {
+SEC("tracepoint/net/netif_receive_skb")
+int trace_netif_receive_skb(struct trace_event_raw_net_dev_xmit *ctx) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
     if (!should_monitor(task)) {
         return 0;
     }
 
-    return process_packet(ctx, false);
+    return process_packet(ctx, false);  // 수신 패킷 처리
 }
+
