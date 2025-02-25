@@ -235,6 +235,12 @@ func GetPidFromContainerd(ctx context.Context, client *containerd.Client, ctrID 
 
 // ParseCgroupFile parses cgroup file content
 func ParseCgroupFile(path string) (string, error) {
+	// 디렉토리 트래버설 공격방지지
+	cleanPath := filepath.Clean(path)
+	if strings.Contains(cleanPath, "..") {
+        return "", fmt.Errorf("invalid file path: %s", cleanPath)
+    }
+
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
