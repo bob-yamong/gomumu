@@ -186,10 +186,27 @@ func matchPodToPolicies(pd *common.PodDetail) {
 		}
 
 		if len(matchedPolicies) > 0 || matchStore.GetMatch(containerID) != nil {
-			ctx := context.Background()
-			pid, err := lister.GetContainerPID(ctx, containerID)
+			// Add retry logic for getting container PID
+			var pid uint32
+			var err error
+			retries := 3
+			retryDelay := time.Second * 2
+
+			for i := 0; i < retries; i++ {
+				ctx := context.Background()
+				pid, err = lister.GetContainerPID(ctx, containerID)
+				if err == nil {
+					break
+				}
+				log.Printf("Attempt %d: Failed to get container PID: %v", i+1, err)
+				if i < retries-1 {
+					log.Printf("Retrying in %v...", retryDelay)
+					time.Sleep(retryDelay)
+				}
+			}
+
 			if err != nil {
-				log.Printf("Failed to get container PID: %v", err)
+				log.Printf("All attempts to get container PID failed: %v", err)
 				continue
 			}
 
@@ -208,6 +225,9 @@ func matchPodToPolicies(pd *common.PodDetail) {
 				PodName:       pd.Spec.PodName,
 				ContainerName: containerInfo.ContainerName,
 			}
+
+			log.Printf("Creating/Updating match for container '%s' with PID %d, NS IDs: {%d, %d}",
+				containerID, pid, pidNsID, mntNsID)
 
 			matchStore.UpdateMatch(containerID, match)
 		}
