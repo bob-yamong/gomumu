@@ -54,11 +54,11 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
 
 SEC("tracepoint/net/net_dev_xmit")
 int trace_net_dev_xmit(struct trace_event_raw_net_dev_xmit *ctx) {
-    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+    // struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    if (!should_monitor(task)) {
-        return 0;
-    }
+    // if (!should_monitor(task)) {
+    //     return 0;
+    // }
 
     bpf_printk("network_bpf 1");
 
