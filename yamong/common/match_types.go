@@ -5,14 +5,19 @@ import (
 	"reflect"
 	"sync"
 	"time"
+
+	"github.com/bob-yamong/gomumu/yamong/pkg/util"
 )
 
 // 컨테이너와 정책 간의 매칭 정보
 type TargetPolicyMatch struct {
-	TargetKey   string
-	PolicyKeys  []string // 매칭된 정책들의 이름 목록
-	LastUpdated time.Time
-	LastKey     interface{} // Store the last known key for cleanup
+	TargetKey     string
+	PolicyKeys    []string
+	LastUpdated   time.Time
+	PidNsID       uint32
+	MntNsID       uint32
+	PodName       string
+	ContainerName string
 }
 
 // 전역으로 사용할 매칭 정보 저장소
@@ -41,33 +46,54 @@ func GetGlobalMatchStore() *MatchStore {
 }
 
 // 매칭 정보 업데이트
-func (s *MatchStore) UpdateMatch(targetKey string, policyKeys []string) {
+func (s *MatchStore) UpdateMatch(targetKey string, match *TargetPolicyMatch) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
-	match := &TargetPolicyMatch{
-		TargetKey:   targetKey,
-		PolicyKeys:  policyKeys,
-		LastUpdated: time.Now(),
-	}
-
-	// 기존 매칭이 있는지 확인
 	existingMatch, exists := s.matches[targetKey]
 	if !exists {
 		// 새로운 매칭 추가
-		log.Printf("New match created for target '%s' with policies: %v", targetKey, policyKeys)
+		log.Printf("New match created for target '%s' with policies: %v", targetKey, match.PolicyKeys)
 		s.matches[targetKey] = match
+
+		// Update reverse map for O(1) lookup
+		key := util.PolicyKey{
+			PidNsID: match.PidNsID,
+			MntNsID: match.MntNsID,
+		}
+		util.UpdateNamespaceMapping(key, match.PodName, match.ContainerName)
+
 		if s.onMatchChanged != nil {
 			s.onMatchChanged(match)
 		}
 		return
 	}
 
-	// 정책 목록이 변경되었는지 확인
-	if !reflect.DeepEqual(existingMatch.PolicyKeys, policyKeys) {
+	// 정책 목록이나 namespace ID가 변경되었는지 확인
+	if !reflect.DeepEqual(existingMatch.PolicyKeys, match.PolicyKeys) ||
+		existingMatch.PidNsID != match.PidNsID ||
+		existingMatch.MntNsID != match.MntNsID {
+
+		// Remove old reverse mapping if namespace IDs changed
+		if existingMatch.PidNsID != match.PidNsID || existingMatch.MntNsID != match.MntNsID {
+			oldKey := util.PolicyKey{
+				PidNsID: existingMatch.PidNsID,
+				MntNsID: existingMatch.MntNsID,
+			}
+			util.RemoveNamespaceMapping(oldKey)
+
+			// Add new reverse mapping
+			newKey := util.PolicyKey{
+				PidNsID: match.PidNsID,
+				MntNsID: match.MntNsID,
+			}
+			util.UpdateNamespaceMapping(newKey, match.PodName, match.ContainerName)
+		}
+
 		log.Printf("Match updated for target '%s':", targetKey)
 		log.Printf("  - Old policies: %v", existingMatch.PolicyKeys)
-		log.Printf("  - New policies: %v", policyKeys)
+		log.Printf("  - New policies: %v", match.PolicyKeys)
+
 		s.matches[targetKey] = match
 		if s.onMatchChanged != nil {
 			s.onMatchChanged(match)
@@ -95,10 +121,16 @@ func (s *MatchStore) RemoveTarget(targetKey string) {
 	defer s.mutex.Unlock()
 
 	if match, exists := s.matches[targetKey]; exists {
+		// Remove from reverse map
+		key := util.PolicyKey{
+			PidNsID: match.PidNsID,
+			MntNsID: match.MntNsID,
+		}
+		util.RemoveNamespaceMapping(key)
+
 		log.Printf("Removing match for target '%s' (had policies: %v)", targetKey, match.PolicyKeys)
 		delete(s.matches, targetKey)
 		if s.onMatchChanged != nil {
-			// 빈 정책 목록으로 콜백 호출하여 BPF 맵에서 제거
 			match.PolicyKeys = []string{}
 			s.onMatchChanged(match)
 		}

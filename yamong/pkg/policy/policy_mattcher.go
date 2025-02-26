@@ -1,10 +1,12 @@
 package policy
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"regexp"
 	"strings"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -18,12 +20,14 @@ var (
 	nodeName     string
 	matchStore   *common.MatchStore
 	policyFeeder *PolicyFeeder
+	lister       *container.PodDetailLister
 )
 
 func InitPolicyMatching(n string, f *PolicyFeeder) {
 	nodeName = n
 	matchStore = common.GetGlobalMatchStore()
 	policyFeeder = f
+	lister = container.GetGlobalLister()
 
 	// Pod 변경 이벤트 핸들러
 	container.GetGlobalLister().Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
@@ -115,13 +119,13 @@ func InitPolicyMatching(n string, f *PolicyFeeder) {
 
 // Pod의 모든 컨테이너 삭제
 func removePodContainers(pd *common.PodDetail) {
-	for _, container := range pd.Spec.Containers {
-		if container.ContainerID == "" {
+	for _, containerInfo := range pd.Spec.Containers {
+		if containerInfo.ContainerID == "" {
 			log.Printf("Skipping container with empty ID in pod %s/%s", pd.Spec.Namespace, pd.Spec.PodName)
 			continue
 		}
-		containerID := parseContainerdID(container.ContainerID)
-		log.Printf("Removing container %s (parsed from %s) from pod %s/%s", containerID, container.ContainerID, pd.Spec.Namespace, pd.Spec.PodName)
+		containerID := parseContainerdID(containerInfo.ContainerID)
+		log.Printf("Removing container %s (parsed from %s) from pod %s/%s", containerID, containerInfo.ContainerID, pd.Spec.Namespace, pd.Spec.PodName)
 		matchStore.RemoveTarget(containerID)
 	}
 }
@@ -138,12 +142,12 @@ func matchPodToPolicies(pd *common.PodDetail) {
 		return
 	}
 
-	for _, container := range pd.Spec.Containers {
-		if container.ContainerID == "" {
+	for _, containerInfo := range pd.Spec.Containers {
+		if containerInfo.ContainerID == "" {
 			continue
 		}
 
-		containerID := parseContainerdID(container.ContainerID)
+		containerID := parseContainerdID(containerInfo.ContainerID)
 		matchedPolicies := []string{}
 
 		// 정책 매칭
@@ -153,7 +157,7 @@ func matchPodToPolicies(pd *common.PodDetail) {
 			// classification에 따라 다른 매칭 로직 적용
 			switch policy.Spec.Classification {
 			case "container":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName); err == nil && matched {
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, containerInfo.ContainerName); err == nil && matched {
 					isMatched = true
 				}
 
@@ -184,70 +188,121 @@ func matchPodToPolicies(pd *common.PodDetail) {
 		}
 
 		if len(matchedPolicies) > 0 || matchStore.GetMatch(containerID) != nil {
-			matchStore.UpdateMatch(containerID, matchedPolicies)
+			ctx := context.Background()
+			pid, err := lister.GetContainerPID(ctx, containerID)
+			if err != nil {
+				log.Printf("Failed to get container PID: %v", err)
+				continue
+			}
+
+			pidNsID, mntNsID, err := container.GetNamespaceIDs(pid)
+			if err != nil {
+				log.Printf("Failed to get namespace IDs: %v", err)
+				continue
+			}
+
+			match := &common.TargetPolicyMatch{
+				TargetKey:     containerID,
+				PolicyKeys:    matchedPolicies,
+				LastUpdated:   time.Now(),
+				PidNsID:       pidNsID,
+				MntNsID:       mntNsID,
+				PodName:       pd.Spec.PodName,
+				ContainerName: containerInfo.ContainerName,
+			}
+
+			matchStore.UpdateMatch(containerID, match)
 		}
 	}
 }
 
 func matchPolicyToAllPods(policy *common.Policy) {
-	pods, err := container.GetGlobalLister().GetPodDetails()
+	podDetails, err := lister.GetPodDetails()
 	if err != nil {
 		log.Printf("Failed to get pods: %v", err)
 		return
 	}
 
-	for _, pod := range pods {
-		for _, container := range pod.Spec.Containers {
-			if container.ContainerID == "" {
+	for _, pd := range podDetails {
+		for _, containerInfo := range pd.Spec.Containers {
+			if containerInfo.ContainerID == "" {
 				continue
 			}
 
-			containerID := parseContainerdID(container.ContainerID)
+			containerID := parseContainerdID(containerInfo.ContainerID)
 			isMatched := false
 
 			// classification에 따라 다른 매칭 로직 적용
 			switch policy.Spec.Classification {
 			case "container":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName); err == nil && matched {
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, containerInfo.ContainerName); err == nil && matched {
 					isMatched = true
 				}
 
 			case "pod":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.PodName); err == nil && matched {
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.PodName); err == nil && matched {
 					isMatched = true
 				}
 
 			case "namespace":
-				if matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.Namespace); err == nil && matched {
+				if matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.Namespace); err == nil && matched {
 					isMatched = true
 				}
 
 			case "labels":
 				parts := strings.Split(policy.Spec.TargetName, "=")
 				if len(parts) == 2 {
-					if value, exists := pod.Spec.Labels[parts[0]]; exists && value == parts[1] {
+					if value, exists := pd.Spec.Labels[parts[0]]; exists && value == parts[1] {
 						isMatched = true
 					}
 				}
 			}
 
 			if isMatched {
-				// 현재 매칭 정보 가져오기
+				// Get current match info
 				currentMatch := matchStore.GetMatch(containerID)
 				matchedPolicies := []string{}
+
 				if currentMatch != nil {
 					matchedPolicies = currentMatch.PolicyKeys
-				}
-
-				// 현재 정책이 아직 매칭되지 않았다면 추가
-				if !contains(matchedPolicies, policy.Name) {
+					// Check if policy is already matched
+					if contains(matchedPolicies, policy.Name) {
+						continue
+					}
 					matchedPolicies = append(matchedPolicies, policy.Name)
-					log.Printf("Container '%s' matches policy '%s' (classification: %s, targetName: %s)",
-						containerID, policy.Name, policy.Spec.Classification, policy.Spec.TargetName)
+				} else {
+					matchedPolicies = []string{policy.Name}
 				}
 
-				// 매칭 정보 업데이트
-				matchStore.UpdateMatch(containerID, matchedPolicies)
+				// Get namespace IDs if creating new match
+				ctx := context.Background()
+				pid, err := lister.GetContainerPID(ctx, containerID)
+				if err != nil {
+					log.Printf("Failed to get container PID: %v", err)
+					continue
+				}
+
+				pidNsID, mntNsID, err := container.GetNamespaceIDs(pid)
+				if err != nil {
+					log.Printf("Failed to get namespace IDs: %v", err)
+					continue
+				}
+
+				// Create or update match
+				match := &common.TargetPolicyMatch{
+					TargetKey:     containerID,
+					PolicyKeys:    matchedPolicies,
+					LastUpdated:   time.Now(),
+					PidNsID:       pidNsID,
+					MntNsID:       mntNsID,
+					PodName:       pd.Spec.PodName,
+					ContainerName: containerInfo.ContainerName,
+				}
+
+				log.Printf("Container '%s' matches policy '%s' (classification: %s, targetName: %s)",
+					containerID, policy.Name, policy.Spec.Classification, policy.Spec.TargetName)
+
+				matchStore.UpdateMatch(containerID, match)
 			}
 		}
 	}
