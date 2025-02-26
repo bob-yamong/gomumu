@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
@@ -58,7 +59,9 @@ func (l *PodDetailLister) Start(ctx context.Context) error {
 func (l *PodDetailLister) Stop() {
 	close(l.stopCh)
 	if l.client != nil {
-		l.client.Close()
+		if err := l.client.Close(); err != nil {
+			log.Printf("failed to close containerd client: %v", err)
+		}
 	}
 }
 

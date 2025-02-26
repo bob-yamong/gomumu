@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	"github.com/cilium/ebpf"
-	// bpf2go로 생성된 패키지 + alias 파일을 통해 RawtpBpfObjects를 공개
 )
 
 // flushMapUint32: ebpf.Map 내 (uint32 → ?) 엔트리를 전부 삭제
