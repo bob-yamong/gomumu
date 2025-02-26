@@ -8,6 +8,12 @@ import (
 
 const (
 	NUM_SYSCALLS = 512
+
+	// Protocol Flags
+	PROTOCOL_TCP  = 1 << 1
+	PROTOCOL_UDP  = 1 << 6
+	PROTOCOL_ICMP = 1 << 17
+
 )
 
 // TPPolicyValue: 한 컨테이너(Pid/Mnt NS)에 대한 모니터링 할 시스템 콜 정책
@@ -52,17 +58,18 @@ func InitDefaultTPPolicy(syscallMap *ebpf.Map) error {
 }
 
 
+// InitDefaultNetworkPolicy 함수에서 수정된 코드 적용
 func InitDefaultNetworkPolicy(networkMap *ebpf.Map) error {
 	if networkMap == nil {
 		return fmt.Errorf("networkMap is nil")
 	}
 
 	key := PolicyKey{
-		PidNsID: 4026532779,
-		MntNsID: 4026532776,
+		PidNsID: 4026532958,
+		MntNsID: 4026532955,
 	}
 	netValue := NetworkPolicyValue{}
-	netValue.ProtocolFlags = (1 << 6) | (1 << 17) | (1 << 1)
+	netValue.ProtocolFlags = PROTOCOL_TCP | PROTOCOL_UDP | PROTOCOL_ICMP
 	netValue.SrcIP = 0
 	netValue.DstIP = 0
 	netValue.SrcPort = 0
@@ -76,4 +83,3 @@ func InitDefaultNetworkPolicy(networkMap *ebpf.Map) error {
 
 	return nil
 }
-
