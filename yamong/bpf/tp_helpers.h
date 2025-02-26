@@ -84,6 +84,8 @@ static __always_inline struct event_t *ring_buffer(struct current_task ct) {
 static inline int process_packet(void *ctx, bool is_outbound) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
+    bpf_printk("network_bpf init");
+    
     struct current_task ct = init_context(0, task);
     struct event_t *e = ring_buffer(ct);
     if (!e) {
@@ -177,6 +179,8 @@ static inline int process_packet(void *ctx, bool is_outbound) {
             return 0;
         }
 
+        bpf_printk("network_bpf submit");
+
         bpf_ringbuf_submit(e, 0);
         return 0;
     } else {
@@ -263,6 +267,8 @@ static inline int process_packet(void *ctx, bool is_outbound) {
             bpf_ringbuf_discard(e, 0);
             return 0;
         }
+
+        bpf_printk("network_bpf submit");
 
         bpf_ringbuf_submit(e, 0);
         return 0;
