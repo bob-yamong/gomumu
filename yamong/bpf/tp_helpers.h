@@ -89,13 +89,13 @@ static inline int process_packet(void *ctx, bool is_outbound) {
     if (!e) {
         return 0;
     }
-
-    e->is_network_event = true;
+    
+	e->is_network_event = true;	
 
     if (is_outbound) {
         // 송신 패킷 처리 (trace_event_raw_net_dev_xmit)
         struct trace_event_raw_net_dev_xmit *xmit_ctx = ctx;
-        struct sk_buff *skb = BPF_CORE_READ(xmit_ctx, skbaddr);
+        struct sk_buff *skb = (struct sk_buff *)BPF_CORE_READ(xmit_ctx, skbaddr);
         if (!skb) {
             bpf_ringbuf_discard(e, 0);
             return 0;
@@ -182,7 +182,7 @@ static inline int process_packet(void *ctx, bool is_outbound) {
     } else {
         // 수신 패킷 처리 (trace_event_raw_net_dev_rx_verbose_template)
         struct trace_event_raw_net_dev_rx_verbose_template *rx_ctx = ctx;
-        struct sk_buff *skb = BPF_CORE_READ(rx_ctx, skbaddr);
+        struct sk_buff *skb = (struct sk_buff *)BPF_CORE_READ(rx_ctx, skbaddr);
         if (!skb) {
             bpf_ringbuf_discard(e, 0);
             return 0;
