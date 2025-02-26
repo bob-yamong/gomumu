@@ -155,9 +155,9 @@ func matchPodToPolicies(pd *common.PodDetail) {
 			// classification에 따라 다른 매칭 로직 적용
 			switch policy.Spec.Classification {
 			case "container":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName)
+				matched, err := regexp.MatchString(policy.Spec.TargetName, containerInfo.ContainerName)
 				if err != nil {
-					log.Printf("regex match error in containerName '%s': %v", container.ContainerName, err)
+					log.Printf("regex match error in containerName '%s': %v", containerInfo.ContainerName, err)
 					continue
 				}
 				if matched {
@@ -268,9 +268,9 @@ func matchPolicyToAllPods(policy *common.Policy) {
 			// classification에 따라 다른 매칭 로직 적용
 			switch policy.Spec.Classification {
 			case "container":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, container.ContainerName)
+				matched, err := regexp.MatchString(policy.Spec.TargetName, containerInfo.ContainerName)
 				if err != nil {
-					log.Printf("regex match error in containerName '%s': %v", container.ContainerName, err)
+					log.Printf("regex match error in containerName '%s': %v", containerInfo.ContainerName, err)
 					continue
 				}
 				if matched {
@@ -278,9 +278,9 @@ func matchPolicyToAllPods(policy *common.Policy) {
 				}
 
 			case "pod":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.PodName)
+				matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.PodName)
 				if err != nil {
-					log.Printf("regex match error in podName '%s': %v", pod.Spec.PodName, err)
+					log.Printf("regex match error in podName '%s': %v", pd.Spec.PodName, err)
 					continue
 				}
 				if matched {
@@ -288,9 +288,9 @@ func matchPolicyToAllPods(policy *common.Policy) {
 				}
 
 			case "namespace":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, pod.Spec.Namespace)
+				matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.Namespace)
 				if err != nil {
-					log.Printf("regex match error in namespace '%s': %v", pod.Spec.Namespace, err)
+					log.Printf("regex match error in namespace '%s': %v", pd.Spec.Namespace, err)
 					continue
 				}
 				if matched {
