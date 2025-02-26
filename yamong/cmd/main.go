@@ -110,10 +110,10 @@ func main() {
 	aggregator.StartLSMAggregator(lsmChan, 2)
 
 	// 7.Policy Matching 초기화 전에 PolicyFeeder 생성
-	feeder := policy.NewPolicyFeeder(lsmMgr.Objs().PolicyMap, tMgr.Objs().SyscallMap)
+	policy.NewPolicyFeeder(lsmMgr.Objs().PolicyMap, tMgr.Objs().SyscallMap)
 
 	// 8.Policy Matching 초기화 (feeder 전달)
-	policy.InitPolicyMatching(*nodeName, feeder)
+	policy.InitPolicyMatching(*nodeName)
 
 	// 9. Wait for Ctrl+C or SIGTERM
 	sigChan := make(chan os.Signal, 1)
