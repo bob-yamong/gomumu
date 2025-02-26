@@ -54,6 +54,9 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 	}
 	tpValue := TPPolicyValue{}
 
+	flushMapUint32(f.lsmMap)
+	flushMapUint32(f.tpMap)
+
 	// 4. Process each policy
 	for _, policyKey := range match.PolicyKeys {
 		policy := GetPolicy(policyKey)

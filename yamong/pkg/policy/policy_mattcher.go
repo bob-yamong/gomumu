@@ -17,16 +17,14 @@ import (
 )
 
 var (
-	nodeName     string
-	matchStore   *common.MatchStore
-	policyFeeder *PolicyFeeder
-	lister       *container.PodDetailLister
+	nodeName   string
+	matchStore *common.MatchStore
+	lister     *container.PodDetailLister
 )
 
-func InitPolicyMatching(n string, f *PolicyFeeder) {
+func InitPolicyMatching(n string) {
 	nodeName = n
 	matchStore = common.GetGlobalMatchStore()
-	policyFeeder = f
 	lister = container.GetGlobalLister()
 
 	// Pod 변경 이벤트 핸들러
