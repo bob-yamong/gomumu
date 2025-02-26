@@ -1,7 +1,6 @@
 package policy
 
 import (
-	"context"
 	"encoding/binary"
 	"fmt"
 	"log"
@@ -9,7 +8,6 @@ import (
 	"net"
 
 	"github.com/bob-yamong/gomumu/yamong/common"
-	"github.com/bob-yamong/gomumu/yamong/pkg/container"
 	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
 	"github.com/cilium/ebpf"
 )
@@ -31,52 +29,23 @@ func NewPolicyFeeder(lsmMap, tpMap *ebpf.Map) *PolicyFeeder {
 }
 
 func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
-	containerLister := container.GetGlobalLister()
-	if containerLister == nil {
-		log.Printf("Container lister not initialized")
-		return
-	}
-
-	// If no policies, we can skip getting the PID and just try to remove from maps using the last known key
+	// If no policies, we can skip and just try to remove from maps using the last known key
 	if len(match.PolicyKeys) == 0 {
 		log.Printf("Removing policies for container %s", match.TargetKey)
-		// Try to remove from maps if they exist, ignore errors
-		if match.LastKey != nil {
-			_ = f.lsmMap.Delete(match.LastKey)
-			_ = f.tpMap.Delete(match.LastKey)
+		key := PolicyKey{
+			PidNsID: match.PidNsID,
+			MntNsID: match.MntNsID,
 		}
+		_ = f.lsmMap.Delete(key)
+		_ = f.tpMap.Delete(key)
 		return
 	}
 
-	// 1. Get container namespace IDs
-	containerID := container.ParseContainerdID(match.TargetKey)
-	if containerID == "" {
-		log.Printf("Invalid container ID format: %s", match.TargetKey)
-		return
-	}
-
-	// Get container PID from containerd
-	ctx := context.Background()
-	pid, err := containerLister.GetContainerPID(ctx, containerID)
-	if err != nil {
-		log.Printf("Failed to get container PID: %v", err)
-		return
-	}
-
-	// Get namespace IDs for BPF map key
-	pidNsID, mntNsID, err := container.GetNamespaceIDs(pid)
-	if err != nil {
-		log.Printf("Failed to get namespace IDs: %v", err)
-		return
-	}
-
+	// Use namespace IDs directly from match
 	key := PolicyKey{
-		PidNsID: pidNsID,
-		MntNsID: mntNsID,
+		PidNsID: match.PidNsID,
+		MntNsID: match.MntNsID,
 	}
-
-	// Store the key for future cleanup
-	match.LastKey = key
 
 	// 2. Initialize policy values
 	lsmValue := LSMPolicyValue{
@@ -85,6 +54,9 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 		NumProcessPolicies: 0,
 	}
 	tpValue := TPPolicyValue{}
+
+	flushMapUint32(f.lsmMap)
+	flushMapUint32(f.tpMap)
 
 	// 4. Process each policy
 	for _, policyKey := range match.PolicyKeys {
@@ -125,7 +97,7 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 		log.Printf("Failed to update TP map: %v", err)
 	}
 
-	log.Printf("Updated policies for container %s:", containerID)
+	log.Printf("Updated policies for container %s:", match.TargetKey)
 	log.Printf("  LSM policies - Files: %d, Network: %d, Process: %d",
 		lsmValue.NumFilePolicies,
 		lsmValue.NumNetworkPolicies,
