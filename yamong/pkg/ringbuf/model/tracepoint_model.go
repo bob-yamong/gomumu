@@ -45,10 +45,20 @@ type TPEvent struct {
     // 정렬 맞추기용 pad
     Pad1 uint8
 
-    Ip         uint32
-    Port       uint16
-    AddrFamily uint16
-    Ipv6Addr   [16]byte
+    IsNetworkEvent uint8
+    Pad2           [3]byte
+
+    SrcIp         uint32
+    DstIp         uint32
+    Port          uint16
+    PacketSize    uint16
+    AddrFamily    uint16
+    Ipv6Addr      [16]uint8
+    Protocol      uint16
+    MacSrc        [6]uint8
+    MacDst        [6]uint8
+    IsOutgoing    uint8
+    _             [1]byte
 }
 
 // parseEvent: ringbuf에서 수신한 RawData([]byte)를 Event 구조체로 변환

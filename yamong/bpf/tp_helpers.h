@@ -90,6 +90,8 @@ static inline int process_packet(void *ctx, bool is_outbound) {
         return 0;
     }
 
+    e->is_network_event = true;
+
     if (is_outbound) {
         // 송신 패킷 처리 (trace_event_raw_net_dev_xmit)
         struct trace_event_raw_net_dev_xmit *xmit_ctx = ctx;

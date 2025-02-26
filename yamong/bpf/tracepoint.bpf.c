@@ -37,6 +37,8 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
         return 0;
     }
 
+    e -> is_network_event = false;
+
     #pragma unroll
     for (int i = 0; i < 6; i++) {
         e->args[i] = BPF_CORE_READ(ctx, args[i]);

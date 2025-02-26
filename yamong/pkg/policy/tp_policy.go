@@ -1,8 +1,8 @@
-package main
+package policy
 
 import (
 	"fmt"
-	
+
 	"github.com/cilium/ebpf"
 )
 
