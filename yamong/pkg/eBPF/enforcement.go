@@ -109,7 +109,9 @@ func NewLSMEnforcementManager(path string) (*LSMEnforcementManager, error) {
 	// 3) LSM 프로그램 attach
 	links, err := attachLSMPrograms(&objs)
 	if err != nil {
-		objs.Close()
+		if err := objs.Close(); err != nil {
+			log.Printf("Error closing objects: %v", err)
+		}
 		return nil, fmt.Errorf("attach LSM failed: %w", err)
 	}
 
@@ -122,7 +124,9 @@ func NewLSMEnforcementManager(path string) (*LSMEnforcementManager, error) {
 	// 5) 링버퍼 초기화
 	ringReader, err := ringbuf.NewReader(objs.Events)
 	if err != nil {
-		objs.Close()
+		if err := objs.Close(); err != nil {
+			log.Printf("Error closing objects: %v", err)
+		}
 		return nil, fmt.Errorf("ringbuf init failed: %w", err)
 	}
 
@@ -241,6 +245,5 @@ func (m *LSMEnforcementManager) Close() error {
 		log.Printf("failed to close objects: %v", err)
 	}
 
-	// return errors.Join(errs...)
-	return nil
+	return errors.Join(errs...)
 }

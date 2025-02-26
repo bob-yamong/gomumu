@@ -2,6 +2,7 @@ package syscalls
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/cilium/ebpf"
 	"golang.org/x/sys/unix"
@@ -376,6 +377,9 @@ func PopulateSyscallMap(m *ebpf.Map) error {
 	// 맵 선언 시, key= int, value= char[16] 라고 가정했으므로
 	// 여기서 value는 길이 16인 바이트 배열로 만들고, 이름을 복사
 	for nr, name := range SyscallNameMap {
+		if nr < 0 || nr > math.MaxUint32 {
+			return fmt.Errorf("syscall number out of uint32 range: %d", nr)
+		}
 		nr32 := uint32(nr)
 		// 최대 16 바이트로 가정
 		var val [16]byte

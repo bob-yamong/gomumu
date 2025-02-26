@@ -48,7 +48,7 @@ docker-build: build
 # Kubernetes 배포
 deploy: ## Deploy to Kubernetes cluster
 	@echo "Deploying to Kubernetes with image: $(IMG)"
-	kubectl apply -f yamong.yaml
+	kubectl apply -f ./yaml_script/yamong.yaml
 
 # 클린
 clean:

@@ -24,10 +24,6 @@ spec:
       valueFrom:
         fieldRef:
           fieldPath: spec.nodeName
-    - name: CGROUP_PATH
-      value: "/host/sys/fs/cgroup"
-    - name: PROC_BASE_PATH
-      value: "/host/proc"
     - name: KAFKA_BROKERS
       value: "113.198.229.153:3002"
     volumeMounts:
@@ -41,6 +37,8 @@ spec:
     - name: modules-dir
       mountPath: /lib/modules
       readOnly: true
+    - name: containerd-dir
+      mountPath: /containerd
   volumes:
   - name: bpf-fs
     hostPath:
@@ -56,3 +54,7 @@ spec:
   - name: modules-dir
     hostPath:
       path: /lib/modules
+  - name: containerd-dir
+    hostPath:
+      path: /run/containerd # EKS, mk8s 
+      type: Directory

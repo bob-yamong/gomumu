@@ -17,7 +17,7 @@ kubectl delete pod yamong || true
 docker rmi ${APP_IMG} || true
 # 기존 오퍼레이터 삭제
 
-kubectl apply -f yamong-sa.yaml
+kubectl apply -f ./yaml_script/yamong-sa.yaml
 
 echo "=== Starting build and deployment process ==="
 make clean

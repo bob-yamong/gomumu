@@ -51,7 +51,7 @@ type LSMPolicyValue struct {
 
 type FilePolicy struct {
     Path  [MAX_PATH_LENGTH]byte
-    Uid   [MAX_UID_LIST]int32
+    Uid   [MAX_UID_LIST]uint32
     Flags uint32
 }
 
@@ -61,13 +61,13 @@ type NetworkPolicy struct {
     Port        uint16
     Protocol    uint8
     _           [1]byte // padding
-    Uid         [MAX_UID_LIST]int32
+    Uid         [MAX_UID_LIST]uint32
     Flags       uint32
 }
 
 type ProcessPolicy struct {
     Comm  [16]byte
-    Uid   [MAX_UID_LIST]int32
+    Uid   [MAX_UID_LIST]uint32
     Flags uint32
 }
 

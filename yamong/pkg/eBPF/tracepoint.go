@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	_ "embed"
@@ -108,7 +109,9 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 	lnk, err := link.Tracepoint("raw_syscalls", "sys_enter", objs.SysEnter, nil)
 	if err != nil {
 		// attach 실패 시 자원 해제
-		objs.Close()
+		if err := objs.Close(); err != nil {
+			log.Printf("Error closing objects: %v", err)
+		}
 		return nil, fmt.Errorf("failed to attach tracepoint: %w", err)
 	}
 
