@@ -11,10 +11,7 @@ bash ./scripts/install-dependencies.sh
 ## How to Run
 
 ```sh
-cd ./yamong/bpf
-make
-cd ../../
-sudo go run ./yamong/cmd/main.go
+./build.sh
 ```
 
 ## Directory Structure
@@ -107,7 +104,6 @@ gomumu
   - `/aggregator/aggregator.go`: 파싱된 ringbuf 데이터를 여러(main.go에서 정의한 수만큼) goroutine(worker)에서 처리, batch처리(1만개 or 3초)마다 flush하여 kafka로 전송(kafka 전송 함수에 토픽 작성해야함)
 - `/pkg/kafka`
   - `kafka.go`: ringbuf에서 처리된 데이터를 kafka로 전송하는 역할
-
 
 ## How to Build bpf.c
 

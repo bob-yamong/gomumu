@@ -26,10 +26,10 @@ type enforcementObjects struct {
 	BprmCheckSecurity *ebpf.Program `ebpf:"bprm_check_security"`
 	TaskFixSetuid     *ebpf.Program `ebpf:"task_fix_setuid"`
 	FileOpen          *ebpf.Program `ebpf:"file_open"`
-	PathUnlink        *ebpf.Program `ebpf:"path_unlink"`
-	PathMkdir         *ebpf.Program `ebpf:"path_mkdir"`
-	InodeCreate       *ebpf.Program `ebpf:"inode_create"`
-	SocketConnect     *ebpf.Program `ebpf:"socket_connect"`
+	// PathUnlink        *ebpf.Program `ebpf:"path_unlink"`
+	// PathMkdir     *ebpf.Program `ebpf:"path_mkdir"`
+	InodeCreate   *ebpf.Program `ebpf:"inode_create"`
+	SocketConnect *ebpf.Program `ebpf:"socket_connect"`
 	// 필요 시 추가...
 }
 
@@ -57,8 +57,8 @@ func (o *enforcementObjects) Close() error {
 		{"bprm_check_security", o.BprmCheckSecurity},
 		{"task_fix_setuid", o.TaskFixSetuid},
 		{"file_open", o.FileOpen},
-		{"path_unlink", o.PathUnlink},
-		{"path_mkdir", o.PathMkdir},
+		// {"path_unlink", o.PathUnlink},
+		// {"path_mkdir", o.PathMkdir},
 		{"inode_create", o.InodeCreate},
 		{"socket_connect", o.SocketConnect},
 	}
@@ -168,12 +168,12 @@ func attachLSMPrograms(objs *enforcementObjects) ([]link.Link, error) {
 	if err := attachOne(objs.FileOpen, "file_open"); err != nil {
 		return nil, err
 	}
-	if err := attachOne(objs.PathUnlink, "path_unlink"); err != nil {
-		return nil, err
-	}
-	if err := attachOne(objs.PathMkdir, "path_mkdir"); err != nil {
-		return nil, err
-	}
+	// if err := attachOne(objs.PathUnlink, "path_unlink"); err != nil {
+	// 	return nil, err
+	// }
+	// if err := attachOne(objs.PathMkdir, "path_mkdir"); err != nil {
+	// 	return nil, err
+	// }
 	if err := attachOne(objs.InodeCreate, "inode_create"); err != nil {
 		return nil, err
 	}
