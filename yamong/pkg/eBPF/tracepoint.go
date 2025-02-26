@@ -9,10 +9,10 @@ import (
 
 	_ "embed"
 
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
-	// "github.com/bob-yamong/gomumu/yamong/pkg/policy"
 )
 
 //go:embed build/tracepoint.bpf.o
@@ -146,10 +146,10 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 	// 	return nil, fmt.Errorf("policy init failed: %w", err)
 	// }
 	// 4-2) 네트워크 정책 초기화 (policy.go 쪽)
-	// if err := policy.InitDefaultNetworkPolicy(objs.NetworkMap); err != nil {
-	// 	objs.Close()
-	// 	return nil, fmt.Errorf("policy init failed: %w", err)
-	// }
+	if err := policy.InitDefaultNetworkPolicy(objs.NetworkMap); err != nil {
+		objs.Close()
+		return nil, fmt.Errorf("policy init failed: %w", err)
+	}
 
 	
 	// 5) ringbuf 맵 열기, cilium/ebpf의 ringbuf 패키지 사용하여 Reader 객체 생성

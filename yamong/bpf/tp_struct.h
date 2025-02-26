@@ -34,7 +34,6 @@ struct event_t {
     bool is_enter;
     bool is_valid;
     bool is_null;
-
     bool is_network_event;
 
     __u32 src_ip;

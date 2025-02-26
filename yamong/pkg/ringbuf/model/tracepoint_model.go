@@ -42,11 +42,7 @@ type TPEvent struct {
     IsEnter uint8
     IsValid uint8
     IsNull  uint8
-    // 정렬 맞추기용 pad
-    Pad1 uint8
-
     IsNetworkEvent uint8
-    Pad2           [3]byte
 
     SrcIp         uint32
     DstIp         uint32

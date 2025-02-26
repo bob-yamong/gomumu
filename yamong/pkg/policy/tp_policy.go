@@ -58,8 +58,8 @@ func InitDefaultNetworkPolicy(networkMap *ebpf.Map) error {
 	}
 
 	key := PolicyKey{
-		PidNsID: 4026532958,
-		MntNsID: 4026532955,
+		PidNsID: 4026532779,
+		MntNsID: 4026532776,
 	}
 	netValue := NetworkPolicyValue{}
 	netValue.ProtocolFlags = (1 << 6) | (1 << 17) | (1 << 1)
