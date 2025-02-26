@@ -50,6 +50,11 @@ func (s *MatchStore) UpdateMatch(targetKey string, match *TargetPolicyMatch) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
+	// Add debug logging
+	log.Printf("Updating match for target '%s':", targetKey)
+	log.Printf("  - PID NS: %d, MNT NS: %d", match.PidNsID, match.MntNsID)
+	log.Printf("  - Pod: %s, Container: %s", match.PodName, match.ContainerName)
+
 	existingMatch, exists := s.matches[targetKey]
 	if !exists {
 		// 새로운 매칭 추가
@@ -62,6 +67,10 @@ func (s *MatchStore) UpdateMatch(targetKey string, match *TargetPolicyMatch) {
 			MntNsID: match.MntNsID,
 		}
 		util.UpdateNamespaceMapping(key, match.PodName, match.ContainerName)
+
+		// Add debug logging for namespace mapping
+		log.Printf("Updated namespace mapping - Key: {%d, %d} -> %s/%s",
+			key.PidNsID, key.MntNsID, match.PodName, match.ContainerName)
 
 		if s.onMatchChanged != nil {
 			s.onMatchChanged(match)
