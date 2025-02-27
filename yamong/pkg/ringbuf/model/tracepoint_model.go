@@ -12,7 +12,6 @@ type CurrentTask struct {
 	Timestamp    uint64
 	SyscallNr    int32
 	CgroupID     uint64
-	_            [4]byte
 	PidNamespace uint32
 	MntNamespace uint32
 	PPid         uint32
@@ -55,7 +54,6 @@ type TPEvent struct {
 	MacSrc        [6]uint8
 	MacDst        [6]uint8
 	IsOutgoing    uint8
-	_             [1]byte
 }
 
 // ParseTPEvent: ringbuf에서 수신한 RawData([]byte)를 Event 구조체로 변환

@@ -82,27 +82,21 @@ func main() {
 	}
 	defer tMgr.Close()
 
-	// tMgr, err := eBPF.NewTracepointManager("/app/pkg/eBPF/build/tracepoint.bpf.o")
-	// if err != nil {
-	// 	log.Fatalf("Failed to create TracepointManager: %v", err)
-	// }
-	// defer tMgr.Close()
-
 	// 4. Start aggregator for tracepoint events
 	tracepointChan := tMgr.EventsChan()             // <-chan ringbuf.Record (or []byte in older code)
 	aggregator.StartTPAggregator(tracepointChan, 2) // "2" as an example worker count
 
 	// // 5. Start your LSM enforcement eBPF loader
 	// // TODO embedding bpf object file
-	// lsmMgr, err := eBPF.NewLSMEnforcementManager("")
-	// if err != nil {
-	// 	log.Fatalf("Failed to start LSM enforcement: %v", err)
-	// }
-	// defer lsmMgr.Close()
+	lsmMgr, err := eBPF.NewLSMEnforcementManager("")
+	if err != nil {
+		log.Fatalf("Failed to start LSM enforcement: %v", err)
+	}
+	defer lsmMgr.Close()
 
-	// // 6. LSM aggregator
-	// lsmChan := lsmMgr.EventsChan() // chan []byte
-	// aggregator.StartLSMAggregator(lsmChan, 2)
+	// 6. LSM aggregator
+	lsmChan := lsmMgr.EventsChan() // chan []byte
+	aggregator.StartLSMAggregator(lsmChan, 2)
 
 	// // 7.Policy Matching 초기화 전에 PolicyFeeder 생성
 	// feeder := policy.NewPolicyFeeder(lsmMgr.Objs().PolicyMap, tMgr.Objs().SyscallMap)

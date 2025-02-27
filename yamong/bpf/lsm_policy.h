@@ -43,7 +43,7 @@ enum policy_type {
     POLICY_PROCESS
 };
 
-struct policy_key {
+struct __attribute__((packed)) policy_key {
     __u32 pid_ns_id;
     __u32 mnt_ns_id;
 };
@@ -61,7 +61,7 @@ struct policy_key {
 #define POLICY_FILE_DELETE  (1 << 5)   // 파일 삭제 허용
 #define POLICY_FILE_CREATE  (1 << 6)   // 파일 생성 허용
 
-struct file_policy {
+struct __attribute__((packed)) file_policy {
     char path[MAX_PATH_LENGTH];
     int uid[MAX_UID_LIST];
     __u32 flags;
@@ -71,7 +71,7 @@ struct file_policy {
 #define POLICY_NET_CONNECT  (1 << 7)   // 네트워크 관련 flag
 #define POLICY_NET_SRC      (1 << 8)   // 인바운드 규칙 차단
 #define POLICY_NET_DST      (1 << 9)   // 아웃바운드 규칙 차단
-struct network_policy {
+struct __attribute__((packed)) network_policy {
     __be32 ip;
     __be32 subnet_mask;
     __be16 port;
@@ -84,14 +84,14 @@ struct network_policy {
 #define POLICY_PROC_FORK    (1 << 11)  // 프로세스 포크 허용
 #define POLICY_PROC_EXEC    (1 << 12)  // 하위 프로세스 생성 차단
 #define POLICY_PROC_KILL    (1 << 13)  // 프로세스 종료 허용
-#define POLICY_PROC_SETUID    (1 << 14)  // 권한상승 차단
-struct process_policy {
+#define POLICY_PROC_SETUID  (1 << 14)  // 권한상승 차단
+struct __attribute__((packed)) process_policy {
     char comm[16];
     int uid[MAX_UID_LIST];
     __u32 flags;
 };
 
-struct policy_value {
+struct __attribute__((packed)) policy_value {
     __u32 num_file_policies;
     __u32 num_network_policies;
     __u32 num_process_policies;
@@ -101,34 +101,24 @@ struct policy_value {
     char source[MAX_PATH_LENGTH];
 };
 
-typedef struct bufkey {
+typedef struct __attribute__((packed)) bufkey {
   char path[MAX_STRING_SIZE];
   char source[MAX_STRING_SIZE];
 } bufs_k;
 
-typedef struct {
+typedef struct __attribute__((packed)) {
   __u64 ts;
-
-  // conatiner identifier
   __u32 pid_id;
   __u32 mnt_id;
-
-  // process identifier
   __u32 host_ppid;
   __u32 host_pid;
-
   __u32 ppid;
   __u32 pid;
   __u32 uid;
-
-  // control group identifier
   __u64 cgroup_id;
-
   enum section_nr event_id;
   __s64 retval;
-
   __u8 comm[TASK_COMM_LEN];
-
   bufs_k data;
 } event;
 

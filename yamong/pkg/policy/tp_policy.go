@@ -24,7 +24,6 @@ type NetworkPolicyValue struct {
     DstPort         uint16 // 2 bytes
     PacketSizeLimit uint16 // 2 bytes
     IsOutgoing      uint8  // 1 byte
-    _               [1]byte // 패딩: 1바이트
 }
 
 

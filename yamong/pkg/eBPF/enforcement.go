@@ -9,6 +9,7 @@ import (
 
 	_ "embed"
 
+	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
@@ -27,9 +28,9 @@ type enforcementObjects struct {
 	TaskFixSetuid     *ebpf.Program `ebpf:"task_fix_setuid"`
 	FileOpen          *ebpf.Program `ebpf:"file_open"`
 	// PathUnlink        *ebpf.Program `ebpf:"path_unlink"`
-	// PathMkdir     *ebpf.Program `ebpf:"path_mkdir"`
-	InodeCreate   *ebpf.Program `ebpf:"inode_create"`
-	SocketConnect *ebpf.Program `ebpf:"socket_connect"`
+	// PathMkdir         *ebpf.Program `ebpf:"path_mkdir"`
+	InodeCreate       *ebpf.Program `ebpf:"inode_create"`
+	SocketConnect     *ebpf.Program `ebpf:"socket_connect"`
 	// 필요 시 추가...
 }
 
@@ -116,10 +117,10 @@ func NewLSMEnforcementManager(path string) (*LSMEnforcementManager, error) {
 	}
 
 	// 4) 정책 초기화 (lsm_policy.go 쪽)
-	// if err := policy.InitDefaultLSMPolicy(objs.PolicyMap); err != nil {
-	//     objs.Close()
-	//     return nil, fmt.Errorf("policy init failed: %w", err)
-	// }
+	if err := policy.InitDefaultLSMPolicy(objs.PolicyMap); err != nil {
+	    objs.Close()
+	    return nil, fmt.Errorf("policy init failed: %w", err)
+	}
 
 	// 5) 링버퍼 초기화
 	ringReader, err := ringbuf.NewReader(objs.Events)
