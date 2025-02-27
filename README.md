@@ -3,17 +3,17 @@
 ## Prequisite
 
 ```sh
-bash ./scripts/lsm-config.sh
+bash ./scripts/setup/lsm-config.sh
 sudo reboot
-bash ./scripts/install-dependencies.sh
-bash ./scripts/install-docker.sh
+bash ./scripts/setup/install-dependencies.sh
+bash ./scripts/setup/install-docker.sh
 sudo usermod -aG docker <user_id>
 ```
 
 ## How to Run
 
 ```sh
-sudo bash ./build.sh
+sudo bash ./scripts/build.sh
 make deploy
 ```
 
