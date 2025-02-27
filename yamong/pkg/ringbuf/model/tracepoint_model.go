@@ -12,6 +12,7 @@ type CurrentTask struct {
     Timestamp    uint64
     SyscallNr    int32
     CgroupID     uint64
+    _            [4]byte
     PidNamespace uint32
     MntNamespace uint32
     PPid         uint32

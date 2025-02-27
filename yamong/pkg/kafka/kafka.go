@@ -70,6 +70,11 @@ func (kp *KafkaProducer) Close() {
 // SendBatch: 이벤트들을 JSON 변환 후, topic에 Produce
 func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error {
     for _, e := range events {
+
+        // 데이터 출력
+        fmt.Printf("Sending event: %s\n", e)
+
+        
         // JSON 직렬화
         data, err := json.Marshal(e)
         if err != nil {

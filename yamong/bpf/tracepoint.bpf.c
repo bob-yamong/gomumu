@@ -46,6 +46,8 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
         e->args[i] = BPF_CORE_READ(ctx, args[i]);
     }
 
+    bpf_printk("sysenter submit pid_namespaceid: %u, mount_namespaceid: %u, syscall: %d", e -> task.pid_ns_id, e->task.mnt_ns_id, ct.syscall_nr);
+
     bpf_ringbuf_submit(e, 0);
     return 0;
 }
