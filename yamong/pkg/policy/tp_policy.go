@@ -39,11 +39,11 @@ func InitDefaultTPPolicy(syscallMap *ebpf.Map) error {
 		MntNsID: 4026532776,
 	}
 	value := TPPolicyValue{}
-	value.Syscalls[2] = 1
-	value.Syscalls[8] = 1
-	value.Syscalls[9] = 1
-	value.Syscalls[47] = 1
-	value.Syscalls[257] = 1
+	value.Syscalls[41] = 1
+	value.Syscalls[42] = 1
+	value.Syscalls[44] = 1
+	value.Syscalls[45] = 1
+	value.Syscalls[3] = 1
 
 	if err := syscallMap.Put(key, value); err != nil {
 		return fmt.Errorf("syscall map put failed: %w", err)

@@ -13,7 +13,7 @@ SEC("tracepoint/raw_syscalls/sys_enter")
 int sys_enter(struct trace_event_raw_sys_enter *ctx) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
     
-    if (!should_monitor(task)) {
+    if (!should_monitor(task, POLICY_TP)) {
         return 0;
     }
 
@@ -54,11 +54,11 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
 
 SEC("tracepoint/net/net_dev_xmit")
 int trace_net_dev_xmit(struct trace_event_raw_net_dev_xmit *ctx) {
-    // struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    // if (!should_monitor(task)) {
-    //     return 0;
-    // }
+    if (!should_monitor(task, POLICY_NETWORK)) {
+        return 0;
+    }
 
     bpf_printk("network_bpf 1");
 
@@ -69,7 +69,7 @@ SEC("tracepoint/net/netif_receive_skb")
 int trace_netif_receive_skb(struct trace_event_raw_net_dev_rx_verbose_template *ctx) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    if (!should_monitor(task)) {
+    if (!should_monitor(task, POLICY_NETWORK)) {
         return 0;
     }
 

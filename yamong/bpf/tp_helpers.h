@@ -55,15 +55,24 @@ static __always_inline struct current_task init_context(__s32 syscall_nr, struct
     return ct;
 }
 
-static __always_inline int should_monitor(struct task_struct *task) {
+static __always_inline int should_monitor(struct task_struct *task, enum POLICY_TYPE type) {
     struct policy_key key = {};
     
     key.pid_ns_id = BPF_CORE_READ(task, nsproxy, pid_ns_for_children, ns.inum);
     key.mnt_ns_id = BPF_CORE_READ(task, nsproxy, mnt_ns, ns.inum);
     
-    struct policy_value *value = bpf_map_lookup_elem(&syscall_map, &key);
-    
-    if (!value) return 0;
+    switch (type) {
+        case POLICY_TP: {
+            struct policy_value *value = bpf_map_lookup_elem(&syscall_map, &key);
+            if (!value) return 0;
+            break;
+        }
+        case POLICY_NETWORK: {
+            struct network_policy_value *value = bpf_map_lookup_elem(&network_map, &key);
+            if (!value) return 0;
+            break;
+        }
+    }
 
     return 1;
 }

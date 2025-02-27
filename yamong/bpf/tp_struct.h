@@ -3,6 +3,11 @@
 
 #define NUM_SYSCALLS 512
 
+enum POLICY_TYPE {
+    POLICY_TP,
+    POLICY_NETWORK
+};
+
 struct current_task  {
     __u64 count;
     __u64 timestamp;

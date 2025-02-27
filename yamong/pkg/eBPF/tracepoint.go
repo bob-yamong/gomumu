@@ -141,10 +141,10 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 	// }
 
 	// 4-1) 시스템 정책 초기화 (policy.go 쪽)
-	// if err := policy.InitDefaultTPPolicy(objs.SyscallMap); err != nil {
-	// 	objs.Close()
-	// 	return nil, fmt.Errorf("policy init failed: %w", err)
-	// }
+	if err := policy.InitDefaultTPPolicy(objs.SyscallMap); err != nil {
+		objs.Close()
+		return nil, fmt.Errorf("policy init failed: %w", err)
+	}
 	// 4-2) 네트워크 정책 초기화 (policy.go 쪽)
 	if err := policy.InitDefaultNetworkPolicy(objs.NetworkMap); err != nil {
 		objs.Close()
