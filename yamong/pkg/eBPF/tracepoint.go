@@ -9,7 +9,6 @@ import (
 
 	_ "embed"
 
-	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"

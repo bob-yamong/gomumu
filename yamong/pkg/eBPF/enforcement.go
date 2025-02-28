@@ -9,7 +9,6 @@ import (
 
 	_ "embed"
 
-	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
@@ -117,10 +116,10 @@ func NewLSMEnforcementManager(path string) (*LSMEnforcementManager, error) {
 	}
 
 	// 4) 정책 초기화 (lsm_policy.go 쪽)
-	if err := policy.InitDefaultLSMPolicy(objs.PolicyMap); err != nil {
-	    objs.Close()
-	    return nil, fmt.Errorf("policy init failed: %w", err)
-	}
+	// if err := policy.InitDefaultLSMPolicy(objs.PolicyMap); err != nil {
+	//     objs.Close()
+	//     return nil, fmt.Errorf("policy init failed: %w", err)
+	// }
 
 	// 5) 링버퍼 초기화
 	ringReader, err := ringbuf.NewReader(objs.Events)
