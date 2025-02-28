@@ -13,7 +13,7 @@ import (
 	"github.com/bob-yamong/gomumu/yamong/pkg/util"
 )
 
-// KafkaProducer is a wrapper around the Confluent Kafka Producer.
+// KafkaProducer는 Confluent Kafka Producer 래퍼 구조체
 type KafkaProducer struct {
 	producer *ckafka.Producer
 	wg       sync.WaitGroup
@@ -23,7 +23,7 @@ type KafkaProducer struct {
 func NewKafkaProducer(brokers string) (*KafkaProducer, error) {
 	configMap := &ckafka.ConfigMap{
 		"bootstrap.servers": brokers,
-		// Additional configuration options can be added here (e.g., "acks", "message.timeout.ms", etc.)
+		// 추가 옵션 설정 가능
 	}
 
 	p, err := ckafka.NewProducer(configMap)
@@ -35,7 +35,7 @@ func NewKafkaProducer(brokers string) (*KafkaProducer, error) {
 		producer: p,
 	}
 
-	// Launch a goroutine to handle delivery reports and other producer events.
+	// delivery report 핸들러
 	kp.wg.Add(1)
 	go func() {
 		defer kp.wg.Done()
@@ -45,11 +45,11 @@ func NewKafkaProducer(brokers string) (*KafkaProducer, error) {
 				if ev.TopicPartition.Error != nil {
 					log.Printf("Delivery failed: %v", ev.TopicPartition.Error)
 				} else {
-					// Successfully delivered message.
+					// 성공적으로 전송됨
 					// log.Printf("Delivered message to %v", ev.TopicPartition)
 				}
 			default:
-				// Handle other event types if necessary.
+				// 기타 이벤트 로그 (stats, etc)
 			}
 		}
 	}()
@@ -94,7 +94,7 @@ func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) 
 
 		// Build the extended event.
 		extended := ExtendedLSMEvent{
-			LSMEvent:      e,
+			LSMEvent:      e.ToStringified(),
 			NodeName:      nodeName,
 			ContainerName: containerName,
 		}
@@ -105,15 +105,20 @@ func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) 
 			continue
 		}
 
-		// Produce the enriched event to Kafka.
-		err = kp.producer.Produce(&ckafka.Message{
-			TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
-			Value:          data,
-		}, nil)
-		if err != nil {
-			log.Printf("Produce error: %v", err)
-		}
-	}
+        // 비동기 Produce
+        err = kp.producer.Produce(&ckafka.Message{
+            TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
+            Value:          data,
+        }, nil)
+        if err != nil {
+            // 큐가 꽉 찼거나 기타 오류
+            log.Printf("Produce error: %v", err)
+        }
+    }
+
+    // 비동기로 전송되므로, 여기서 바로 err 체크는 어렵고
+    // 위 delivery handler에서 확인. 필요시 Flush() 호출 가능.
+    // ex) kp.producer.Flush(5000) // 5초 이내 전송 시도 후 반환
 
 	return nil
 }
@@ -149,7 +154,7 @@ func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error
 
 		// Build the extended TP event.
 		extended := ExtendedTPEvent{
-			TPEvent:       e,
+			TPEvent:       e.ToStringified(),
 			NodeName:      nodeName,
 			ContainerName: containerName,
 		}
@@ -160,15 +165,20 @@ func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error
 			continue
 		}
 
-		// Produce the enriched event to Kafka.
-		err = kp.producer.Produce(&ckafka.Message{
-			TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
-			Value:          data,
-		}, nil)
-		if err != nil {
-			log.Printf("Produce error: %v", err)
-		}
-	}
+        // 비동기 Produce
+        err = kp.producer.Produce(&ckafka.Message{
+            TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
+            Value:          data,
+        }, nil)
+        if err != nil {
+            // 큐가 꽉 찼거나 기타 오류
+            log.Printf("Produce error: %v", err)
+        }
+    }
 
-	return nil
+    // 비동기로 전송되므로, 여기서 바로 err 체크는 어렵고
+    // 위 delivery handler에서 확인. 필요시 Flush() 호출 가능.
+    // ex) kp.producer.Flush(5000) // 5초 이내 전송 시도 후 반환
+
+    return nil
 }
