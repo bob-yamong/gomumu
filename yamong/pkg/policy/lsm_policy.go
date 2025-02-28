@@ -60,7 +60,6 @@ type NetworkPolicy struct {
     SubnetMask  uint32
     Port        uint16
     Protocol    uint8
-    _           [1]byte // padding
     Uid         [MAX_UID_LIST]uint32
     Flags       uint32
 }
@@ -86,8 +85,8 @@ func InitDefaultLSMPolicy(policyMap *ebpf.Map) error {
     }
 
     key := PolicyKey{
-        PidNsID: 4026532712,
-        MntNsID: 4026532709,
+        PidNsID: 4026532779,
+        MntNsID: 4026532776,
     }
     netPol := NetworkPolicy{
         IP:    0x01010101, // 1.1.1.1

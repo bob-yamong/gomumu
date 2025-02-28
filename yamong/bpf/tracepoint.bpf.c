@@ -13,9 +13,11 @@ SEC("tracepoint/raw_syscalls/sys_enter")
 int sys_enter(struct trace_event_raw_sys_enter *ctx) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
     
-    if (!should_monitor(task)) {
+    if (!should_monitor(task, POLICY_TP)) {
         return 0;
     }
+
+    bpf_printk("sys_enter");
 
     struct current_task ct = init_context(BPF_CORE_READ(ctx, id), task);
 
@@ -44,6 +46,8 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
         e->args[i] = BPF_CORE_READ(ctx, args[i]);
     }
 
+    bpf_printk("sysenter submit pid_namespaceid: %u, mount_namespaceid: %u, syscall: %d", e -> task.pid_ns_id, e->task.mnt_ns_id, ct.syscall_nr);
+
     bpf_ringbuf_submit(e, 0);
     return 0;
 }
@@ -54,9 +58,11 @@ SEC("tracepoint/net/net_dev_xmit")
 int trace_net_dev_xmit(struct trace_event_raw_net_dev_xmit *ctx) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    if (!should_monitor(task)) {
+    if (!should_monitor(task, POLICY_NETWORK)) {
         return 0;
     }
+
+    bpf_printk("network_bpf 1");
 
     return process_packet(ctx, true);
 }
@@ -65,9 +71,11 @@ SEC("tracepoint/net/netif_receive_skb")
 int trace_netif_receive_skb(struct trace_event_raw_net_dev_rx_verbose_template *ctx) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    if (!should_monitor(task)) {
+    if (!should_monitor(task, POLICY_NETWORK)) {
         return 0;
     }
+
+    bpf_printk("network_bpf 2");
 
     return process_packet(ctx, false);
 }

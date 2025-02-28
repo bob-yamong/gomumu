@@ -27,9 +27,9 @@ type enforcementObjects struct {
 	TaskFixSetuid     *ebpf.Program `ebpf:"task_fix_setuid"`
 	FileOpen          *ebpf.Program `ebpf:"file_open"`
 	// PathUnlink        *ebpf.Program `ebpf:"path_unlink"`
-	// PathMkdir     *ebpf.Program `ebpf:"path_mkdir"`
-	InodeCreate   *ebpf.Program `ebpf:"inode_create"`
-	SocketConnect *ebpf.Program `ebpf:"socket_connect"`
+	// PathMkdir         *ebpf.Program `ebpf:"path_mkdir"`
+	InodeCreate       *ebpf.Program `ebpf:"inode_create"`
+	SocketConnect     *ebpf.Program `ebpf:"socket_connect"`
 	// 필요 시 추가...
 }
 

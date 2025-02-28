@@ -3,7 +3,12 @@
 
 #define NUM_SYSCALLS 512
 
-struct current_task  {
+enum POLICY_TYPE {
+    POLICY_TP,
+    POLICY_NETWORK
+};
+
+struct __attribute__((packed)) current_task {
     __u64 count;
     __u64 timestamp;
     __s32 syscall_nr;
@@ -15,10 +20,10 @@ struct current_task  {
     __u32 tid;
     __u32 uid;
     __u32 gid;
-    __u8 comm[16];
+    __u8  comm[16];
 };
 
-struct event_t {
+struct __attribute__((packed)) event_t {
     struct current_task task;
     __s64 ret;
     __u64 args[6];
@@ -38,7 +43,8 @@ struct event_t {
 
     __u32 src_ip;
     __u32 dst_ip;
-    __u16 port;
+    __u16 src_port;
+    __u16 dst_port; 
     __u16 packet_size;
     __u16 addr_family;
     __u8 ipv6_addr[16];
@@ -48,16 +54,16 @@ struct event_t {
     bool is_outgoing;
 };
 
-struct policy_key {
+struct __attribute__((packed)) policy_key {
     __u32 pid_ns_id;
     __u32 mnt_ns_id;
 };
 
-struct policy_value {
+struct __attribute__((packed)) policy_value {
     __u32 syscall_ids[NUM_SYSCALLS];
 };
 
-struct network_policy_value {
+struct __attribute__((packed)) network_policy_value {
     __u32 protocol_flags; 
     __u32 src_ip; 
     __u32 dst_ip;         
@@ -66,6 +72,5 @@ struct network_policy_value {
     __u16 packet_size_limit; 
     bool is_outgoing;  
 };
-
 
 #endif

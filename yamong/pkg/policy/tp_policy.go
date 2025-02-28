@@ -30,7 +30,6 @@ type NetworkPolicyValue struct {
     DstPort         uint16 // 2 bytes
     PacketSizeLimit uint16 // 2 bytes
     IsOutgoing      uint8  // 1 byte
-    _               [1]byte // 패딩: 1바이트
 }
 
 
@@ -41,15 +40,15 @@ func InitDefaultTPPolicy(syscallMap *ebpf.Map) error {
 	}
 
 	key := PolicyKey{
-		PidNsID: 4026532958,
-		MntNsID: 4026532955,
+		PidNsID: 4026532779,
+		MntNsID: 4026532776,
 	}
 	value := TPPolicyValue{}
-	value.Syscalls[2] = 1
-	value.Syscalls[8] = 1
-	value.Syscalls[9] = 1
-	value.Syscalls[47] = 1
-	value.Syscalls[257] = 1
+	value.Syscalls[41] = 1
+	value.Syscalls[42] = 1
+	value.Syscalls[44] = 1
+	value.Syscalls[45] = 1
+	value.Syscalls[3] = 1
 
 	if err := syscallMap.Put(key, value); err != nil {
 		return fmt.Errorf("syscall map put failed: %w", err)
