@@ -6,6 +6,7 @@
 #include <bpf/bpf_tracing.h>
 #include "tp_struct.h"
 
+// 매크로 정의 (ETH_P_IP, ETH_P_IPV6 직접 정의)
 #ifndef ETH_P_IP
 #define ETH_P_IP 0x0800
 #endif
@@ -40,6 +41,7 @@ struct {
     __type(key, struct policy_key);
     __type(value, struct network_policy_value);
 } network_map SEC(".maps");
+
 
 struct {
     __uint(type, BPF_MAP_TYPE_RINGBUF);
@@ -112,6 +114,7 @@ static __always_inline struct event_t *ring_buffer(struct current_task ct) {
 }
 
 
+
 static inline int process_packet(void *ctx, bool is_outbound) {
     struct sk_buff *skb = is_outbound 
         ? (struct sk_buff *)BPF_CORE_READ(((struct trace_event_raw_net_dev_xmit *)ctx), skbaddr)
@@ -155,11 +158,21 @@ static inline int process_packet(void *ctx, bool is_outbound) {
     e->is_network_event = true;
     e->is_outgoing = is_outbound;
 
+    // MAC 주소 처리
+    bpf_probe_read_kernel(&e->mac_src, sizeof(e->mac_src), eth.h_source);
+    bpf_probe_read_kernel(&e->mac_dst, sizeof(e->mac_dst), eth.h_dest);
+    bpf_printk("network_bpf: src_mac=%pM, dst_mac=%pM", e->mac_src, e->mac_dst);
+
+    // 패킷 크기 처리
+    e->packet_size = BPF_CORE_READ(skb, len);
+    bpf_printk("network_bpf: packet_size=%d", e->packet_size);
+
+
     if (eth_protocol == ETH_P_IP) {
         struct iphdr ip;
         if (bpf_probe_read_kernel(&ip, sizeof(ip), head + network_header) != 0) {
             bpf_printk("network_bpf: Failed to read IPv4 header");
-            bpf_ringbuf_discard(e, 0);
+            bpf_ringbuf_discard(e, 0); // 에러 발생 시 링버퍼에서 데이터 삭제
             return 0;
         }
 
@@ -180,7 +193,7 @@ static inline int process_packet(void *ctx, bool is_outbound) {
         struct tcphdr tcp;
         if (bpf_probe_read_kernel(&tcp, sizeof(tcp), head + network_header + l4_offset) != 0) {
             bpf_printk("network_bpf: Failed to read TCP header");
-            bpf_ringbuf_discard(e, 0);
+            bpf_ringbuf_discard(e, 0); // 에러 발생 시 링버퍼에서 데이터 삭제
             return 0;
         }
 
@@ -198,7 +211,7 @@ static inline int process_packet(void *ctx, bool is_outbound) {
         struct udphdr udp;
         if (bpf_probe_read_kernel(&udp, sizeof(udp), head + network_header + l4_offset) != 0) {
             bpf_printk("network_bpf: Failed to read UDP header");
-            bpf_ringbuf_discard(e, 0);
+            bpf_ringbuf_discard(e, 0); // 에러 발생 시 링버퍼에서 데이터 삭제
             return 0;
         }
 
@@ -216,7 +229,7 @@ static inline int process_packet(void *ctx, bool is_outbound) {
         struct icmphdr icmp;
         if (bpf_probe_read_kernel(&icmp, sizeof(icmp), head + network_header + l4_offset) != 0) {
             bpf_printk("network_bpf: Failed to read ICMP header");
-            bpf_ringbuf_discard(e, 0);
+            bpf_ringbuf_discard(e, 0); // 에러 발생 시 링버퍼에서 데이터 삭제
             return 0;
         }
 
@@ -225,7 +238,7 @@ static inline int process_packet(void *ctx, bool is_outbound) {
         bpf_printk("network_bpf: type=%d, code=%d", icmp.type, icmp.code);
     }
 
-    bpf_ringbuf_submit(e, 0);
+    bpf_ringbuf_submit(e, 0);  // 링버퍼에 이벤트 서밋
     return 0;
 }
 
