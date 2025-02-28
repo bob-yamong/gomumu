@@ -160,8 +160,8 @@ func (e TPEvent) ToStringified() TPEventStr {
 	ts.IsValid = e.IsValid
 	ts.IsNull = e.IsNull
 	ts.IsNetworkEvent = e.IsNetworkEvent
-	ts.SrcIp = net.IPv4(byte(e.SrcIp>>24), byte(e.SrcIp>>16), byte(e.SrcIp>>8), byte(e.SrcIp)).String()
-	ts.DstIp = net.IPv4(byte(e.DstIp>>24), byte(e.DstIp>>16), byte(e.DstIp>>8), byte(e.DstIp)).String()
+	ts.SrcIp = net.IPv4(byte(e.SrcIp), byte(e.SrcIp>>8), byte(e.SrcIp>>16), byte(e.SrcIp>>24)).String()
+	ts.DstIp = net.IPv4(byte(e.DstIp), byte(e.DstIp>>8), byte(e.DstIp>>16), byte(e.DstIp>>24)).String()
 	ts.SrcPort = e.SrcPort
 	ts.DstPort = e.DstPort
 	ts.PacketSize = e.PacketSize
