@@ -65,7 +65,7 @@ func (kp *KafkaProducer) Close() {
 
 // ExtendedLSMEvent enriches the original LSMEvent with node and container metadata.
 type ExtendedLSMEvent struct {
-	model.LSMEvent
+	model.LSMEventStr
 	NodeName      string `json:"nodeName"`
 	ContainerName string `json:"containerName"`
 }
@@ -93,8 +93,10 @@ func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) 
 		}
 
 		// Build the extended event.
+
+		stringifiedEvent := e.ToStringified()
 		extended := ExtendedLSMEvent{
-			LSMEvent:      e.ToStringified(),
+			LSMEventStr:      stringifiedEvent,
 			NodeName:      nodeName,
 			ContainerName: containerName,
 		}
@@ -125,7 +127,7 @@ func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) 
 
 // ExtendedTPEvent enriches the original TPEvent with node and container metadata.
 type ExtendedTPEvent struct {
-	model.TPEvent
+	model.TPEventStr
 	NodeName      string `json:"nodeName"`
 	ContainerName string `json:"containerName"`
 }
@@ -153,8 +155,9 @@ func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error
 		}
 
 		// Build the extended TP event.
+		stringifiedEvent := e.ToStringified()
 		extended := ExtendedTPEvent{
-			TPEvent:       e.ToStringified(),
+			TPEventStr:       stringifiedEvent,
 			NodeName:      nodeName,
 			ContainerName: containerName,
 		}
