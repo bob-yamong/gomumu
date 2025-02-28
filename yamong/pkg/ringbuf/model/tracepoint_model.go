@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"net"
 )
 
 // CurrentTask: eBPF의 struct current_task와 동일한 레이아웃
@@ -46,7 +47,8 @@ type TPEvent struct {
 
 	SrcIp         uint32
 	DstIp         uint32
-	Port          uint16
+	SrcPort       uint16
+	DstPort       uint16
 	PacketSize    uint16
 	AddrFamily    uint16
 	Ipv6Addr      [16]uint8
@@ -113,9 +115,10 @@ type TPEventStr struct {
 	IsValid        uint8     `json:"is_valid"`
 	IsNull         uint8     `json:"is_null"`
 	IsNetworkEvent uint8     `json:"is_network_event"`
-	SrcIp          uint32    `json:"src_ip"`
-	DstIp          uint32    `json:"dst_ip"`
-	Port           uint16    `json:"port"`
+	SrcIp          string    `json:"src_ip"`
+	DstIp          string    `json:"dst_ip"`
+	SrcPort        uint16    `json:"src_port"`
+	DstPort        uint16    `json:"dst_port"`
 	PacketSize     uint16    `json:"packet_size"`
 	AddrFamily     uint16    `json:"addr_family"`
 	Ipv6Addr       string    `json:"ipv6_addr"`
@@ -157,9 +160,10 @@ func (e TPEvent) ToStringified() TPEventStr {
 	ts.IsValid = e.IsValid
 	ts.IsNull = e.IsNull
 	ts.IsNetworkEvent = e.IsNetworkEvent
-	ts.SrcIp = e.SrcIp
-	ts.DstIp = e.DstIp
-	ts.Port = e.Port
+	ts.SrcIp = net.IPv4(byte(e.SrcIp>>24), byte(e.SrcIp>>16), byte(e.SrcIp>>8), byte(e.SrcIp)).String()
+	ts.DstIp = net.IPv4(byte(e.DstIp>>24), byte(e.DstIp>>16), byte(e.DstIp>>8), byte(e.DstIp)).String()
+	ts.SrcPort = e.SrcPort
+	ts.DstPort = e.DstPort
 	ts.PacketSize = e.PacketSize
 	ts.AddrFamily = e.AddrFamily
 	ts.Ipv6Addr = string(bytes.Trim(e.Ipv6Addr[:], "\x00"))
