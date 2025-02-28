@@ -3,7 +3,7 @@
 #include <bpf/bpf_tracing.h>
 #include <bpf/bpf_core_read.h>
 
-#include "lsm_bpf.h"
+#include "lsm_helpers.h"
 
 #define AF_INET 2    // IPv4
 #define AF_INET6 10  // IPv6

@@ -1,5 +1,5 @@
-#ifndef TP_BPF_H
-#define TP_BPF_H
+#ifndef TP_STRUCT_H
+#define TP_STRUCT_H
 
 #define NUM_SYSCALLS 512
 

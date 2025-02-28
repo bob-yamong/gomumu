@@ -1,5 +1,5 @@
-#ifndef LSM_POLICY_H
-#define LSM_POLICY_H
+#ifndef LSM_STRUCT_H
+#define LSM_STRUCT_H
 
 #define TASK_COMM_LEN 16
 #define MAX_UID_LIST 30
