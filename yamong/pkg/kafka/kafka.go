@@ -96,9 +96,9 @@ func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) 
 
 		stringifiedEvent := e.ToStringified()
 		extended := ExtendedLSMEvent{
-			LSMEventStr:      stringifiedEvent,
-			NodeName:      nodeName,
-			ContainerName: containerName,
+			LSMEventStr:   		stringifiedEvent,
+			NodeName:      		nodeName,
+			ContainerName: 		containerName,
 		}
 
 		data, err := json.Marshal(extended)
@@ -157,9 +157,9 @@ func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error
 		// Build the extended TP event.
 		stringifiedEvent := e.ToStringified()
 		extended := ExtendedTPEvent{
-			TPEventStr:       stringifiedEvent,
-			NodeName:      nodeName,
-			ContainerName: containerName,
+			TPEventStr:    		stringifiedEvent,
+			NodeName:      		nodeName,
+			ContainerName:  	containerName,
 		}
 
 		data, err := json.Marshal(extended)
