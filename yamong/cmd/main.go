@@ -104,7 +104,7 @@ func main() {
 	aggregator.StartLSMAggregator(lsmChan, 2)
 
 	// 7.Policy Matching 초기화 전에 PolicyFeeder 생성
-	policy.NewPolicyFeeder(lsmMgr.Objs().PolicyMap, tMgr.Objs().SyscallMap)
+	policy.NewPolicyFeeder(lsmMgr.Objs().PolicyMap, tMgr.Objs().SyscallMap, tMgr.Objs().NetworkMap)
 
 	// 8.Policy Matching 초기화 (feeder 전달)
 	policy.InitPolicyMatching(*nodeName)
