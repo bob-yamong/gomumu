@@ -84,11 +84,9 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 			// Update Tracepoint policies
 			if len(policyConfig.TracepointPolicy.Syscalls) > 0 {
 				for _, syscallName := range policyConfig.TracepointPolicy.Syscalls {
-					for nr, name := range syscalls.SyscallNameMap {
-						if name == syscallName {
-							tpValue.Syscalls[nr] = 1
-							break
-						}
+					if err := updateTracepointValue(&tpValue, syscallName); err != nil {
+						log.Printf("Failed to update Tracepoint value for policy %s: %v", policyKey, err)
+						continue
 					}
 				}
 			}
@@ -120,6 +118,16 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 		networkValue.DstPort,
 		networkValue.PacketSizeLimit,
 		networkValue.IsOutgoing)
+}
+
+func updateTracepointValue(value *TPPolicyValue, syscallName string) error {
+	for nr, name := range syscalls.SyscallNameMap {
+		if name == syscallName {
+			value.Syscalls[nr] = 1
+			break
+		}
+	}
+	return nil
 }
 
 func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
