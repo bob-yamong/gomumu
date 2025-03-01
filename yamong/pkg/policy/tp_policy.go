@@ -25,7 +25,9 @@ type TPPolicyValue struct {
 type NetworkPolicyValue struct {
     ProtocolFlags   uint32 // 4 bytes
     SrcIP           uint32 // 4 bytes
+	SrcSubnetMask   uint32 // 4 bytes
     DstIP           uint32 // 4 bytes
+	DstSubnetMask   uint32 // 4 bytes
     SrcPort         uint16 // 2 bytes
     DstPort         uint16 // 2 bytes
     PacketSizeLimit uint16 // 2 bytes
@@ -70,11 +72,13 @@ func InitDefaultNetworkPolicy(networkMap *ebpf.Map) error {
 	netValue := NetworkPolicyValue{}
 	netValue.ProtocolFlags = PROTOCOL_TCP | PROTOCOL_UDP | PROTOCOL_ICMP
 	netValue.SrcIP = 0
+	netValue.SrcSubnetMask = 0
 	netValue.DstIP = 0
+	netValue.DstSubnetMask = 0
 	netValue.SrcPort = 0
 	netValue.DstPort = 0
 	netValue.PacketSizeLimit = 1500
-	netValue.IsOutgoing = 1 // true 대신 1로 변경
+	netValue.IsOutgoing = 1
 
 	if err := networkMap.Put(key, netValue); err != nil {
 		return fmt.Errorf("network map put failed: %w", err)
