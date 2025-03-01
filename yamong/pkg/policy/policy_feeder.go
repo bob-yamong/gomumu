@@ -32,25 +32,22 @@ func NewPolicyFeeder(lsmMap, tpMap, networkMap *ebpf.Map) *PolicyFeeder {
 }
 
 func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
-	// If no policies, we can skip and just try to remove from maps using the last known key
-	if len(match.PolicyKeys) == 0 {
-		log.Printf("Removing policies for container %s", match.TargetKey)
-		key := PolicyKey{
-			PidNsID: match.PidNsID,
-			MntNsID: match.MntNsID,
-		}
-		_ = f.lsmMap.Delete(key)
-		_ = f.tpMap.Delete(key)
-		return
-	}
 
-	// Use namespace IDs directly from match
 	key := PolicyKey{
 		PidNsID: match.PidNsID,
 		MntNsID: match.MntNsID,
 	}
 
-	// 2. Initialize policy values
+	_ = f.lsmMap.Delete(key)
+	_ = f.tpMap.Delete(key)
+	_ = f.networkMap.Delete(key)
+
+	// policykeys are matched policy cr name array. so do not confuse of naming
+	if len(match.PolicyKeys) == 0 {
+		log.Printf("Removing policies for container %s", match.TargetKey)
+		return
+	}
+
 	lsmValue := LSMPolicyValue{
 		NumFilePolicies:    0,
 		NumNetworkPolicies: 0,
@@ -58,10 +55,7 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 	}
 	tpValue := TPPolicyValue{}
 	networkValue := NetworkPolicyValue{}
-	flushMapUint32(f.lsmMap)
-	flushMapUint32(f.tpMap)
 
-	// 4. Process each policy
 	for _, policyKey := range match.PolicyKeys {
 		policy := GetPolicy(policyKey)
 		if policy == nil {
@@ -69,18 +63,11 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 			continue
 		}
 
-		// Process each policy configuration
 		for _, policyConfig := range policy.Spec.Policies { // Targets -> Policies
 			// Update LSM policies
 			if err := updateLSMValue(&lsmValue, policyConfig.LsmPolicies); err != nil {
 				log.Printf("Failed to update LSM value for policy %s: %v", policyKey, err)
 				continue
-			}
-			for _, netPolicy := range policyConfig.NetworkPolicy {
-				if err := updateNetworkValue(&networkValue, netPolicy); err != nil {
-					log.Printf("Failed to update Network value for policy %s: %v", policyKey, err)
-					continue
-				}
 			}
 			// Update Tracepoint policies
 			if len(policyConfig.TracepointPolicy.Syscalls) > 0 {
@@ -89,6 +76,13 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 						log.Printf("Failed to update Tracepoint value for policy %s: %v", policyKey, err)
 						continue
 					}
+				}
+			}
+			// Update Network policies
+			for _, netPolicy := range policyConfig.NetworkPolicy {
+				if err := updateNetworkValue(&networkValue, netPolicy); err != nil {
+					log.Printf("Failed to update Network value for policy %s: %v", policyKey, err)
+					continue
 				}
 			}
 		}
