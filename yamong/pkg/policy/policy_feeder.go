@@ -16,13 +16,15 @@ type PolicyFeeder struct {
 	matchStore *common.MatchStore
 	lsmMap     *ebpf.Map
 	tpMap      *ebpf.Map
+	networkMap *ebpf.Map
 }
 
-func NewPolicyFeeder(lsmMap, tpMap *ebpf.Map) *PolicyFeeder {
+func NewPolicyFeeder(lsmMap, tpMap, networkMap *ebpf.Map) *PolicyFeeder {
 	feeder := &PolicyFeeder{
 		matchStore: common.GetGlobalMatchStore(),
 		lsmMap:     lsmMap,
 		tpMap:      tpMap,
+		networkMap: networkMap,
 	}
 	feeder.matchStore.SetMatchChangedCallback(feeder.updateBPFMap)
 	return feeder
@@ -54,7 +56,7 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 		NumProcessPolicies: 0,
 	}
 	tpValue := TPPolicyValue{}
-
+	networkValue := NetworkPolicyValue{}
 	flushMapUint32(f.lsmMap)
 	flushMapUint32(f.tpMap)
 
@@ -73,7 +75,12 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 				log.Printf("Failed to update LSM value for policy %s: %v", policyKey, err)
 				continue
 			}
-
+			for _, netPolicy := range policyConfig.NetworkPolicy {
+				if err := updateNetworkValue(&networkValue, netPolicy); err != nil {
+					log.Printf("Failed to update Network value for policy %s: %v", policyKey, err)
+					continue
+				}
+			}
 			// Update Tracepoint policies
 			if len(policyConfig.TracepointPolicy.Syscalls) > 0 {
 				for _, syscallName := range policyConfig.TracepointPolicy.Syscalls {
@@ -97,11 +104,22 @@ func (f *PolicyFeeder) updateBPFMap(match *common.TargetPolicyMatch) {
 		log.Printf("Failed to update TP map: %v", err)
 	}
 
+	if err := f.networkMap.Put(key, networkValue); err != nil {
+		log.Printf("Failed to update Network map: %v", err)
+	}
 	log.Printf("Updated policies for container %s:", match.TargetKey)
 	log.Printf("  LSM policies - Files: %d, Network: %d, Process: %d",
 		lsmValue.NumFilePolicies,
 		lsmValue.NumNetworkPolicies,
 		lsmValue.NumProcessPolicies)
+	log.Printf("  Network policies - ProtocolFlags: %d, SrcIP: %d, DstIP: %d, SrcPort: %d, DstPort: %d, PacketSizeLimit: %d, IsOutgoing: %d",
+		networkValue.ProtocolFlags,
+		networkValue.SrcIP,
+		networkValue.DstIP,
+		networkValue.SrcPort,
+		networkValue.DstPort,
+		networkValue.PacketSizeLimit,
+		networkValue.IsOutgoing)
 }
 
 func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
@@ -245,6 +263,17 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 		value.ProcessPolicies[value.NumProcessPolicies] = policy
 		value.NumProcessPolicies++
 	}
+
+	return nil
+}
+func updateNetworkValue(value *NetworkPolicyValue, netpolicy common.NetworkPolicy) error {
+	value.ProtocolFlags = netpolicy.ProtocolFlags
+	value.SrcIP = netpolicy.SrcIP
+	value.DstIP = netpolicy.DstIP
+	value.SrcPort = netpolicy.SrcPort
+	value.DstPort = netpolicy.DstPort
+	value.PacketSizeLimit = netpolicy.PacketSizeLimit
+	value.IsOutgoing = netpolicy.IsOutgoing
 
 	return nil
 }
