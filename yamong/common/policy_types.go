@@ -47,7 +47,7 @@ type NetworkPolicy struct {
 type TargetPolicy struct {
 	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
 	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
-	NetworkPolicy    NetworkPolicy    `json:"networkPolicy"`
+	NetworkPolicy    []NetworkPolicy  `json:"networkPolicy"`
 }
 
 type PolicySpec struct {
