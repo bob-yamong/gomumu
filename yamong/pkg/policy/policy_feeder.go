@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"net"
+	"strings"
 
 	"github.com/bob-yamong/gomumu/yamong/common"
 	"github.com/bob-yamong/gomumu/yamong/pkg/syscalls"
@@ -275,13 +276,33 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 	return nil
 }
 func updateNetworkValue(value *NetworkPolicyValue, netpolicy common.NetworkPolicy) error {
-	value.ProtocolFlags = netpolicy.ProtocolFlags
-	value.SrcIP = netpolicy.SrcIP
-	value.DstIP = netpolicy.DstIP
+	value.ProtocolFlags = parseProtocolFlags(netpolicy.ProtocolFlags)
+
+	if srcIP := net.ParseIP(netpolicy.SrcIP).To4(); srcIP != nil {
+		value.SrcIP = binary.BigEndian.Uint32(srcIP)
+	}
+
+	if dstIP := net.ParseIP(netpolicy.DstIP).To4(); dstIP != nil {
+		value.DstIP = binary.BigEndian.Uint32(dstIP)
+	}
 	value.SrcPort = netpolicy.SrcPort
 	value.DstPort = netpolicy.DstPort
 	value.PacketSizeLimit = netpolicy.PacketSizeLimit
 	value.IsOutgoing = netpolicy.IsOutgoing
 
 	return nil
+}
+
+func parseProtocolFlags(flags string) uint32 {
+	var protocolFlags uint32
+	if strings.Contains(flags, "TCP") {
+		protocolFlags |= PROTOCOL_TCP
+	}
+	if strings.Contains(flags, "UDP") {
+		protocolFlags |= PROTOCOL_UDP
+	}
+	if strings.Contains(flags, "ICMP") {
+		protocolFlags |= PROTOCOL_ICMP
+	}
+	return protocolFlags
 }
