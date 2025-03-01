@@ -4,7 +4,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-type NetworkPolicy struct {
+type LsmNetworkPolicy struct {
 	IP       string   `json:"ip"`
 	Port     int      `json:"port"`
 	Protocol int      `json:"protocol"`
@@ -25,18 +25,29 @@ type ProcessPolicy struct {
 }
 
 type LsmPolicy struct {
-	File    []FilePolicy    `json:"file"`
-	Network []NetworkPolicy `json:"network"`
-	Process []ProcessPolicy `json:"process"`
+	File       []FilePolicy       `json:"file"`
+	LsmNetwork []LsmNetworkPolicy `json:"network"`
+	Process    []ProcessPolicy    `json:"process"`
 }
 
 type TracepointPolicy struct {
 	Syscalls []string `json:"syscalls"`
 }
 
+type NetworkPolicy struct {
+	ProtocolFlags   uint32 // 4 bytes
+	SrcIP           uint32 // 4 bytes
+	DstIP           uint32 // 4 bytes
+	SrcPort         uint16 // 2 bytes
+	DstPort         uint16 // 2 bytes
+	PacketSizeLimit uint16 // 2 bytes
+	IsOutgoing      uint8  // 1 byte
+}
+
 type TargetPolicy struct {
 	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
 	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
+	NetworkPolicy    NetworkPolicy    `json:"networkPolicy"`
 }
 
 type PolicySpec struct {

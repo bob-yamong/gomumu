@@ -154,12 +154,12 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 	}
 
 	// Update Network policies
-	for _, netPolicy := range policies.Network {
+	for _, netPolicy := range policies.LsmNetwork {
 		if value.NumNetworkPolicies >= MAX_POLICIES_PER_CONTAINER {
 			return fmt.Errorf("max network policies reached")
 		}
 
-		policy := NetworkPolicy{}
+		policy := LsmNetworkPolicy{}
 
 		// Convert IP to uint32
 		ip := net.ParseIP(netPolicy.IP).To4()
@@ -170,7 +170,7 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 		if netPolicy.Port < 0 || netPolicy.Port > math.MaxUint16 {
 			return fmt.Errorf("port value out of range: %d", netPolicy.Port)
 		}
-		policy.Port = uint16(netPolicy.Port)	
+		policy.Port = uint16(netPolicy.Port)
 
 		if netPolicy.Protocol < 0 || netPolicy.Protocol > math.MaxUint8 {
 			return fmt.Errorf("protocol value out of range: %d", netPolicy.Protocol)
