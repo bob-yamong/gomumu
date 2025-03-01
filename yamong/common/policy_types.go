@@ -35,9 +35,9 @@ type TracepointPolicy struct {
 }
 
 type NetworkPolicy struct {
-	ProtocolFlags   uint32 // 4 bytes
-	SrcIP           uint32 // 4 bytes
-	DstIP           uint32 // 4 bytes
+	ProtocolFlags   string
+	SrcIP           string // 4 bytes
+	DstIP           string // 4 bytes
 	SrcPort         uint16 // 2 bytes
 	DstPort         uint16 // 2 bytes
 	PacketSizeLimit uint16 // 2 bytes

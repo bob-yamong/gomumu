@@ -60,13 +60,13 @@ type TracepointPolicy struct {
 
 // NetworkPolicy defines network policy configuration
 type NetworkPolicy struct {
-	ProtocolFlags   uint32 // 4 bytes
-	SrcIP           uint32 // 4 bytes
-	DstIP           uint32 // 4 bytes
-	SrcPort         uint16 // 2 bytes
-	DstPort         uint16 // 2 bytes
-	PacketSizeLimit uint16 // 2 bytes
-	IsOutgoing      uint8  // 1 byte
+	ProtocolFlags   string `json:"protocol"`
+	SrcIP           string `json:"src_ip"`
+	DstIP           string `json:"dst_ip"`
+	SrcPort         uint16 `json:"src_port"`
+	DstPort         uint16 `json:"dst_port"`
+	PacketSizeLimit uint16 `json:"packet_size_limit"`
+	IsOutgoing      uint8  `json:"outgoing"`
 }
 
 // TargetPolicy defines target-specific policy configuration
