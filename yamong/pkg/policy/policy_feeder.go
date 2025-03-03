@@ -182,10 +182,19 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 
 		policy := LsmNetworkPolicy{}
 
-		// Convert IP to uint32
-		ip := net.ParseIP(netPolicy.IP).To4()
-		if ip != nil {
-			policy.IP = binary.BigEndian.Uint32(ip)
+		// Parse IP and subnet mask
+		ipStr := netPolicy.IP
+		ipAddr, ipNet, err := net.ParseCIDR(ipStr)
+		if err != nil {
+			// If not CIDR format, try plain IP
+			ipAddr = net.ParseIP(ipStr)
+			if ipAddr != nil {
+				policy.IP = binary.BigEndian.Uint32(ipAddr.To4())
+				policy.SubnetMask = 0xFFFFFFFF // Full mask for single IP
+			}
+		} else {
+			policy.IP = binary.BigEndian.Uint32(ipAddr.To4())
+			policy.SubnetMask = binary.BigEndian.Uint32(ipNet.Mask)
 		}
 
 		if netPolicy.Port < 0 || netPolicy.Port > math.MaxUint16 {
@@ -269,16 +278,42 @@ func updateLSMValue(value *LSMPolicyValue, policies common.LsmPolicy) error {
 
 	return nil
 }
+
 func updateNetworkValue(value *NetworkPolicyValue, netpolicy common.NetworkPolicy) error {
 	value.ProtocolFlags = parseProtocolFlags(netpolicy.ProtocolFlags)
 
-	if srcIP := net.ParseIP(netpolicy.SrcIP).To4(); srcIP != nil {
-		value.SrcIP = binary.BigEndian.Uint32(srcIP)
+	// Parse source IP and subnet mask
+	if srcIP := netpolicy.SrcIP; srcIP != "" {
+		ipAddr, ipNet, err := net.ParseCIDR(srcIP)
+		if err != nil {
+			// If not CIDR format, try plain IP
+			ipAddr = net.ParseIP(srcIP)
+			if ipAddr != nil {
+				value.SrcIP = binary.BigEndian.Uint32(ipAddr.To4())
+				value.SrcSubnetMask = 0xFFFFFFFF // Full mask for single IP
+			}
+		} else {
+			value.SrcIP = binary.BigEndian.Uint32(ipAddr.To4())
+			value.SrcSubnetMask = binary.BigEndian.Uint32(ipNet.Mask)
+		}
 	}
 
-	if dstIP := net.ParseIP(netpolicy.DstIP).To4(); dstIP != nil {
-		value.DstIP = binary.BigEndian.Uint32(dstIP)
+	// Parse destination IP and subnet mask
+	if dstIP := netpolicy.DstIP; dstIP != "" {
+		ipAddr, ipNet, err := net.ParseCIDR(dstIP)
+		if err != nil {
+			// If not CIDR format, try plain IP
+			ipAddr = net.ParseIP(dstIP)
+			if ipAddr != nil {
+				value.DstIP = binary.BigEndian.Uint32(ipAddr.To4())
+				value.DstSubnetMask = 0xFFFFFFFF // Full mask for single IP
+			}
+		} else {
+			value.DstIP = binary.BigEndian.Uint32(ipAddr.To4())
+			value.DstSubnetMask = binary.BigEndian.Uint32(ipNet.Mask)
+		}
 	}
+
 	value.SrcPort = netpolicy.SrcPort
 	value.DstPort = netpolicy.DstPort
 	value.PacketSizeLimit = netpolicy.PacketSizeLimit
