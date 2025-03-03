@@ -20,7 +20,7 @@ GO_BUILD_FLAGS := -v
 # 이미지 관련 변수
 IMG ?= regitry.yamong.dev/gomumu:dev  # build.sh에서 전달받을 이미지 태그
 
-.PHONY: all clean build docker-build deploy
+.PHONY: all clean build deploy
 
 all: build
 
@@ -63,7 +63,6 @@ test:
 help:
 	@echo "Available targets:"
 	@echo "  build        - Build BPF and Go programs"
-	@echo "  docker-build - Build Docker image"
 	@echo "  deploy       - Deploy to Kubernetes cluster"
 	@echo "  clean        - Clean build artifacts"
 	@echo "  deps         - Install dependencies"
