@@ -89,6 +89,6 @@ yamong@bob26-ubuntu-(1~8)에 접속후 **microk8s leave**를 하면
 
 |번호|policy|constraint|regex|설명|테스트 결과|
 |---|---|---|---|---|---|
-|1|network, tp|pod|test1*|pod와 pod간의 네트워크 ping| 🔺|
+|1|network|pod|test1|pod와 pod간의 네트워크 ping 1 -> 2|🔺|
 
 
