@@ -1,41 +1,48 @@
 # Poject Gomumu
 
-## Prequisite
+## Prerequisite
 
+### Clone Repository
 ```sh
 git clone https://github.com/bob-yamong/gomumu.git
 cd gomumu
-
-# Enable lsm
-bash ./scripts/setup/lsm-config.sh
-sudo reboot
-
-# Install dependencies
-bash ./scripts/setup/install-dependencies.sh
-
-# Install golang
-bash ./scripts/setup/install-go.sh
-source ~/.bashrc
-go version
-
-# Install docker
-bash ./scripts/setup/install-docker.sh
-sudo usermod -aG docker <user_id>
-#-------
-# exit
-# -------
-docker login -u <docker_id> registry.yamong.dev
-
-# Add alias
-sudo snap alias microk8s.kubectl kubectl
 ```
 
-## Config Environment Variable
+### Config Environment Variable
 ```sh
 export DOCKER_REGISTRY_SERVER=YOUR_DOCKER_REGISTRY_SERVER
 export DOCKER_REGISTRY_USERNAME=YOUR_DOCKER_REGISTRY_USERNAME
 export DOCKER_REGISTRY_PASSWORD=YOUR-DOCKER_REGISTRY_PASSWORD
 export OPERATOR_NAMESPACE=YOUR_OPERATOR_NAMESPACE
+```
+### Enable lsm
+```sh
+bash ./scripts/setup/lsm-config.sh
+sudo reboot
+```
+### Install dependencies
+```sh
+bash ./scripts/setup/install-dependencies.sh
+```
+### Install golang
+```sh
+bash ./scripts/setup/install-go.sh
+source ~/.bashrc
+go version
+```
+### Install docker
+```sh
+bash ./scripts/setup/install-docker.sh
+sudo usermod -aG docker $USER
+#-------
+# exit
+# -------
+echo $DOCKER_REGISTRY_PASSWORD | docker login -u $DOCKER_REGISTRY_USERNAME --password-stdin $DOCKER_REGISTRY_SERVER
+
+```
+### Add alias
+```sh
+sudo snap alias microk8s.kubectl kubectl
 ```
 
 ## How to Run
