@@ -25,6 +25,7 @@ jobs:
 
       - name: Run setup scripts
         run: |
+          bash ./scripts/install-go.sh
           bash ./scripts/setup/install-dependencies.sh
           bash ./scripts/setup/install-docker.sh
 
