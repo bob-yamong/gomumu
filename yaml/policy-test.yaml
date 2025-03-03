@@ -1,0 +1,21 @@
+apiVersion: watch.yamong.com/v1alpha1
+kind: Policy
+metadata:
+  name: passwd-restrict-policy
+spec:
+  apiVersion: "v1alpha1"
+  name: "passwd-restrict-policy"
+  classification: "pod"
+  targetName: "podtest*"
+  priority: 1
+  policies:
+    - lsmPolicies:
+        file:
+          - path: "/etc/passwd"
+            flags: ["read", "write", "append"]
+            uid: []
+        network: []
+        process: []
+      tracepointPolicy:
+        syscalls: ["openat"]
+      networkPolicy: []

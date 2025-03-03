@@ -3,7 +3,7 @@
 #include <bpf/bpf_tracing.h>
 #include <bpf/bpf_core_read.h>
 
-#include "lsm_map.h"
+#include "lsm_helpers.h"
 
 #define AF_INET 2    // IPv4
 #define AF_INET6 10  // IPv6
@@ -23,12 +23,64 @@ char LICENSE[] SEC("license") = "GPL";
 SEC("lsm/bprm_check_security")
 int BPF_PROG(bprm_check_security, struct linux_binprm *bprm)
 {
-    ////bpf_printk("lsm_hook: exec: bprm_check_security\n");
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+    // bpf_printk("lsm_hook: exec: bprm_check_security\n");
 
     if (!should_monitor(task, POLICY_PROCESS)) {
         return 0;
     }
+
+    // bpf_printk("lsm_hook: exec: bprm_check_security!!\n");
+
+    event *e;
+    e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+    if (!e) {
+        bpf_printk("Failed ringbuf_reserve");
+        return 0;
+    }
+    
+    int ret = init_context(e);
+    if (ret < 0) goto clear;
+    
+    e->event_id = SECID_BPRM_CHECK_SECURITY;
+    e->retval = 0;
+
+    if (bpf_d_path(&bprm->file->f_path, e->data.path, sizeof(e->data.path)) < 0) {
+        goto clear;
+    }
+
+    get_process_path(e->data.source, sizeof(e->data.source));
+    
+    __u32 policy_flags = match_policy(task, POLICY_PROCESS, e->comm);
+    if (!policy_flags) goto clear;
+
+    if (policy_flags & POLICY_PROC_EXEC){
+        ret = e->retval = (policy_flags & POLICY_AUDIT) ? 0 : -1;
+        bpf_ringbuf_submit(e, 0);
+        return ret;
+    } else {
+        goto clear;
+    }
+
+    return 0;
+
+clear:
+    bpf_ringbuf_discard(e, 0);
+    return ret;
+}
+
+SEC("lsm/task_fix_setuid")
+int BPF_PROG(task_fix_setuid, struct cred *new, const struct cred *old,
+	 int flags)
+{
+    bpf_printk("lsm_hook: task: task_fix_setuid\n");
+	struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+
+    if (!should_monitor(task,  POLICY_PROCESS)) {
+        return 0;
+    }
+
+    bpf_printk("lsm_hook: task: task_fix_setuid!!\n");
 
     event *e;
     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
@@ -40,89 +92,33 @@ int BPF_PROG(bprm_check_security, struct linux_binprm *bprm)
     int ret = init_context(e);
     if (ret < 0) goto clear;
 
-    if (bpf_d_path(&bprm->file->f_path, e->data.path, sizeof(e->data.path)) < 0) {
-        //bpf_printk("Failed to get file path");
-    }
+    e->event_id = SECID_TASK_FIX_SETUID;
+    e->retval = 0;
 
     get_process_path(e->data.source, sizeof(e->data.source));
-    
-    e->event_id = SECID_BPRM_CHECK_SECURITY;
-    e->retval = 0;
-    
-    __u32 flags = match_policy(task, POLICY_PROCESS, e->comm);
-    // If there is no policy, allow
-    if (!flags) goto clear;
-
-    // If you need to explicitly allow (whitelist | access list), it is denied by default.
-    __u8 mode = flags & POLICY_ALLOW;
-    if (mode) ret = -1;
-    // Allow if policy is wrong or blacklist-based (deny list)
-    else ret = 0;
-
-    if ((flags & POLICY_PROC_EXEC)||(flags & POLICY_FILE_EXEC)){
-        e->retval = (flags & POLICY_AUDIT) ? 0 : -1;
-        ret = e->retval;
-        bpf_ringbuf_submit(e, 0);
-        return ret;
-    } else {
-        goto clear;
-    }
-
-    return ret;
-
-clear:
-    bpf_ringbuf_discard(e, 0);
-    return ret;
-}
-
-SEC("lsm/task_fix_setuid")
-int BPF_PROG(task_fix_setuid, struct cred *new, const struct cred *old,
-	 int flags)
-{
-	////bpf_printk("lsm_hook: task: task_fix_setuid\n");
-
-	struct task_struct *task = (struct task_struct *)bpf_get_current_task();
-
-    if (!should_monitor(task,  POLICY_PROCESS)) {
-        return 0;
-    }
 
     __u32 new_uid, old_uid;
 
     bpf_core_read(&new_uid, sizeof(new_uid), &new->uid.val);
     bpf_core_read(&old_uid, sizeof(old_uid), &old->uid.val);
-
-    event *e;
-    e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
-    if (!e) {
-        bpf_printk("Failed ringbuf_reserve");
-        return 0;
-    }
-    
-    int ret = init_context(e);
-    if (ret < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
   
-    e->event_id = SECID_TASK_FIX_SETUID;
-    e->retval = 0;
-
-    __u32 eperm = match_policy(task, POLICY_PROCESS, "setuid");
-    if (!eperm) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    };
+    __u32 policy_flags = match_policy(task, POLICY_PROCESS, "setuid");
+    if (!policy_flags) goto clear;
     
-    if ((eperm & POLICY_PROC_SETUID) && (new_uid == 0)) {
-        e->retval = (eperm & POLICY_AUDIT) ? 0 : -1;
-        int retval = e->retval;
+    if ((policy_flags & POLICY_PROC_SETUID) && (new_uid == 0)) {
+        ret = e->retval = (policy_flags & POLICY_AUDIT) ? 0 : -1;
         bpf_ringbuf_submit(e, 0);
-        return retval;
+        return ret;
+    }
+    else {
+        goto clear;
     }
 
+    return 0;
+
+clear:
     bpf_ringbuf_discard(e, 0);
-	return 0;
+    return 0;
 }
 
 /********************************
@@ -135,12 +131,13 @@ SEC("lsm/file_open")
     //e => 블랙리스트
 int BPF_PROG(file_open, struct file *file)
 {   
-
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
     if (!should_monitor(task, POLICY_FILE)) {
         return 0;
     }
+
+    bpf_printk("lsm_hook: file: file_open\n");
 
     event *e;
     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
@@ -150,40 +147,37 @@ int BPF_PROG(file_open, struct file *file)
     }
 
     int ret = init_context(e);
-    if (ret < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
+    if (ret < 0) goto clear;
+
+    e->event_id = SECID_FILE_OPEN;
+    e->retval = 0;
 
     if (bpf_d_path(&file->f_path, e->data.path, sizeof(e->data.path)) < 0) {
-        //bpf_printk("Failed to get file path"); => 만약 경로 복사 실패 시 에러핸들링 필요
+        goto clear;
     }
 
     get_process_path(e->data.source, sizeof(e->data.source));
 
-    __u32 flags = match_policy(task, POLICY_FILE, e->data.path);
+    __u32 policy_flags = match_policy(task, POLICY_FILE, e->data.path);
+    if (!policy_flags) goto clear;
 
     bool is_check = false;
-    ret = 0;
-   
   
     if ((file->f_flags & (O_WRONLY | O_RDWR))) {
         ret = e->retval = -1; //파일 쓰기는 화이트 리스트 
-        if(flags & POLICY_FILE_WRITE){
-            ret = e->retval = (flags & POLICY_AUDIT) ? -1 : 0;  //AUDIT 플래그가 있으면 허용하지 않고 기존 정책대로 차단
+        if(policy_flags & POLICY_FILE_WRITE){
+            ret = e->retval = (policy_flags & POLICY_AUDIT) ? -1 : 0;  //AUDIT 플래그가 있으면 허용하지 않고 기존 정책대로 차단
             is_check = true;  
         }
     }
-    else if ((flags & POLICY_FILE_READ) && ((file->f_flags & O_WRONLY) == 0))  {
-        ret = e->retval = (flags & POLICY_AUDIT) ? 0 : -1; //AUDIT 플래그가 있으면 차단하지 않고 기존 정책대로 허용
+    else if ((policy_flags & POLICY_FILE_READ) && ((file->f_flags & O_WRONLY) == 0))  {
+        ret = e->retval = (policy_flags & POLICY_AUDIT) ? 0 : -1; //AUDIT 플래그가 있으면 차단하지 않고 기존 정책대로 허용
         is_check = true;
     }
-    else if ((flags & POLICY_FILE_EXEC) && (file->f_flags & FMODE_EXEC)) {
-        ret = e->retval = (flags & POLICY_AUDIT) ? 0 : -1; //AUDIT 플래그가 있으면 차단하지 않고 기존 정책대로 허용
+    else if ((policy_flags & POLICY_FILE_EXEC) && (file->f_flags & FMODE_EXEC)) {
+        ret = e->retval = (policy_flags & POLICY_AUDIT) ? 0 : -1; //AUDIT 플래그가 있으면 차단하지 않고 기존 정책대로 허용
         is_check = true;
-    }
-
-    e->event_id = SECID_FILE_OPEN;
+    }  
 
     if ( is_check ){
         bpf_ringbuf_submit(e, 0);
@@ -192,146 +186,165 @@ int BPF_PROG(file_open, struct file *file)
         goto clear;
     }
 
+    return 0;
+
 clear:
     bpf_ringbuf_discard(e, 0);
     return ret;
 }
 
-SEC("lsm/path_unlink")
-//삭제는 화이트리스트
-int BPF_PROG(path_unlink, struct path *path)
-{
-    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+// SEC("lsm/path_unlink")
+// //삭제는 화이트리스트
+// int BPF_PROG(path_unlink, struct path *path)
+// {
+//     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
-    if (!should_monitor(task, POLICY_FILE)) {
-        return 0;
-    }
+//     if (!should_monitor(task, POLICY_FILE)) {
+//         return 0;
+//     }
 
-    event *e;
-    e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
-    if (!e) {
-        bpf_printk("Failed ringbuf_reserve");
-        return 0;
-    }
+//     //bpf_printk("lsm_hook: file: path_unlink\n");
 
-    e->event_id = SECID_PATH_UNLINK;
+//     event *e;
+//     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+//     if (!e) {
+//         bpf_printk("Failed ringbuf_reserve");
+//         return 0;
+//     }
     
-    int ret = init_context(e);
-    if (ret < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
+//     int ret = init_context(e);
+//     if (ret < 0) goto clear;
 
-    if (bpf_d_path(path, e->data.path, sizeof(e->data.path)) < 0) {
-        //bpf_printk("Failed to get file path");
-    }
+//     e->event_id = SECID_PATH_UNLINK;
+//     e -> retval = 0;
 
-    __u32 flags = match_policy(task, POLICY_FILE, e->data.path);
-    
+//     get_process_path(e->data.source, sizeof(e->data.source));
+
+//     if (bpf_d_path(path, e->data.path, sizeof(e->data.path)) < 0) {
+//         goto clear;
+//     }
+
+//     __u32 policy_flags = match_policy(task, POLICY_FILE, e->data.path);
+//     if (!policy_flags) goto clear;    
  
-    if (flags & POLICY_FILE_DELETE) {
-        ret = e->retval = (flags & POLICY_AUDIT) ? -1 : 0; //AUDIT 플래그가 있으면 허용하지 않고 기존 정책대로 차단
-        bpf_ringbuf_submit(e, 0);
-    }else{
-        ret = -1; //차단이 기본값(화이트리스트)
-        bpf_ringbuf_discard(e, 0);
-    }  
-    return ret;
-}
+//     if (policy_flags & POLICY_FILE_DELETE) {
+//         ret = e->retval = (policy_flags & POLICY_AUDIT) ? -1 : 0; //AUDIT 플래그가 있으면 허용하지 않고 기존 정책대로 차단
+//         bpf_ringbuf_submit(e, 0);
+//     }else{
+//         ret = -1; //차단이 기본값(화이트리스트)
+//         goto clear;
+//     }
 
-SEC("lsm/path_mkdir")
-//폴더 생성은 화이트 리스트
-int BPF_PROG(path_mkdir, struct path *path, umode_t mode)
-{    
-    struct task_struct *task = (struct task_struct *)bpf_get_current_task();   
+//     return 0;
 
-    if (!should_monitor(task, POLICY_FILE)) {
-        return 0;
-    }
+// clear:
+//     bpf_ringbuf_discard(e, 0);
+//     return ret;
+// }
 
-    event *e;
-    e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+// SEC("lsm/path_mkdir")
+// //폴더 생성은 화이트 리스트
+// int BPF_PROG(path_mkdir, struct path *path, umode_t mode)
+// {    
+//     struct task_struct *task = (struct task_struct *)bpf_get_current_task();   
 
-    if (!e) {
-        bpf_printk("Failed ringbuf_reserve");
-        return 0;
-    }    
+//     if (!should_monitor(task, POLICY_FILE)) {
+//         return 0;
+//     }
+
+//     //bpf_printk("lsm_hook: file: path_mkdir\n");
+
+//     event *e;
+//     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+
+//     if (!e) {
+//         bpf_printk("Failed ringbuf_reserve");
+//         return 0;
+//     }    
+
+//     int ret = init_context(e);
+//     if (ret < 0) goto clear;
+
+//     e -> event_id = SECID_PATH_MKDIR;
+//     e -> retval = 0;
+
+//     get_process_path(e->data.source, sizeof(e->data.source));
+
+//     if (bpf_d_path(path, e->data.path, sizeof(e->data.path)) < 0) {
+//         goto clear;
+//     }
+
+//     __u32 policy_flags = match_policy(task, POLICY_FILE,e->data.path);
+//     if (!policy_flags) goto clear;
+
+//     if (policy_flags & POLICY_FILE_APPEND) {
+//         ret = e->retval = (policy_flags & POLICY_AUDIT) ? -1 : 0; //해당 경로가 선언이 되어있고, 그 플래그가 파일 생성에 대한 플래그가 있을 때
+//         bpf_ringbuf_submit(e, 0);
+//     }else{
+//         ret = -1;
+//         goto clear;
+//     }
+
+//     return 0;
+
+// clear:
+//     bpf_ringbuf_discard(e, 0);
+//     return ret;
+// }
+
+// SEC("lsm/path_rename")
+// //이름 변경은 화이트 리스트
+// int BPF_PROG(path_rename, const struct path *old_dir, struct dentry *old_dentry,
+//              const struct path *new_dir, struct dentry *new_dentry) {
+
+//     struct task_struct *task = (struct task_struct *)bpf_get_current_task();  
+
+//     if (!should_monitor(task, POLICY_FILE)) {
+//         return 0;
+//     }
+
+//     //bpf_printk("lsm_hook: file: path_rename\n");
+
+//     event *e;
+//     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+//     if (!e) {
+//         bpf_printk("Failed ringbuf_reserve");
+//         return 0;
+//     }
+
+//     int ret = init_context(e);
+//     if (ret < 0) goto clear;
+
+//     e->event_id = SECID_PATH_RENAME;
+//     e->retval = 0;
     
-    e->event_id = SECID_PATH_MKDIR;
+//     get_process_path(e->data.source, sizeof(e->data.source));
 
-    int ret = init_context(e);
+//     struct path origin_path = *old_dir;
+//     if (bpf_d_path(&origin_path, e->data.path, sizeof(e->data.path)) < 0) {   
+//         goto clear;
+//     }
+//     __u32 policy_flags = match_policy(task, POLICY_FILE, e->data.path);
+//     if (!policy_flags) goto clear;
 
-    if (ret < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }  
-
-    if (bpf_d_path(path, e->data.path, sizeof(e->data.path)) < 0) {
-        //bpf_printk("Failed to get file path");
-    }
-
-    __u32 flags = match_policy(task, POLICY_FILE,e->data.path);
+//     if (policy_flags & POLICY_FILE_RENAME) {
+//         ret = e->retval = (policy_flags & POLICY_AUDIT) ? -1 : 0;
+//         bpf_ringbuf_submit(e, 0);
+//     }else{
+//         ret = -1; 
+//         goto clear;
+//     }
     
+//     return 0;
 
-    if (flags & POLICY_FILE_APPEND) {
-        //해당 경로가 선언이 되어있고, 그 플래그가 파일 생성에 대한 플래그가 있을 때
-        ret = e->retval = (flags & POLICY_AUDIT) ? -1 : 0;
-        bpf_ringbuf_submit(e, 0);
-    }else{
-        bpf_ringbuf_discard(e, 0);
-        ret = -1; 
-    }
-    return ret;
-}
-
-SEC("lsm/path_rename")
-//이름 변경은 화이트 리스트
-int BPF_PROG(path_rename, const struct path *old_dir, struct dentry *old_dentry,
-             const struct path *new_dir, struct dentry *new_dentry) {
-
-    struct task_struct *task = (struct task_struct *)bpf_get_current_task();  
-
-    if (!should_monitor(task, POLICY_FILE)) {
-        return 0;
-    }
-
-    event *e;
-    e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
-    if (!e) {
-        bpf_printk("Failed ringbuf_reserve");
-        return 0;
-    }
-    e->event_id = SECID_PATH_RENAME;
-
-    // char path[256];
-
-    int ret = init_context(e);
-    if (ret < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
-    get_process_path(e->data.source, sizeof(e->data.source));
-
-    struct path origin_path = *old_dir;
-    if (bpf_d_path(&origin_path, e->data.path, sizeof(e->data.path)) < 0) {   
-        //bpf_printk("Failed to get file path");
-    }
-    __u32 flags = match_policy(task, POLICY_FILE, e->data.path);
-
-    if (flags & POLICY_FILE_RENAME) {
-        ret = e->retval = (flags & POLICY_AUDIT) ? -1 : 0;
-        bpf_ringbuf_submit(e, 0);
-    }else{
-        ret -= 1; 
-        bpf_ringbuf_discard(e, 0);
-    }
-    
-    return ret;
-}
+// clear:
+//     bpf_ringbuf_discard(e, 0);
+//     return ret;
+// }
 
 SEC("lsm/inode_create")
 //파일 이름 기반으로 차단
-//파일이름만을 경로로 설정하면 모두 적용이 됨 ex. test
+//파일이름만 설정하면 모두 경로에서 적용이 됨 ex. test.txt
 int BPF_PROG(inode_create, struct inode *dir, struct dentry *dentry, umode_t mode) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
@@ -339,37 +352,44 @@ int BPF_PROG(inode_create, struct inode *dir, struct dentry *dentry, umode_t mod
         return 0;
     }
 
+    //bpf_printk("lsm_hook: file: inode_create\n");
+
     event *e;
     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
     if (!e) {
         bpf_printk("Failed ringbuf_reserve");
         return 0;
     }
-    e->event_id = SECID_FILE_CREATE;
+
+    int ret = init_context(e);
+    if (ret < 0) goto clear;
+
+    e->event_id = SECID_INODE_CREATE;
+    e->retval = 0;
+
+    get_process_path(e->data.source, sizeof(e->data.source));
 
     char file_name[256] = {0};
 
-    int ret = init_context(e);
-    if (ret < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
-
     if (bpf_probe_read_kernel_str(file_name, sizeof(file_name), dentry->d_name.name) < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
+        goto clear;
     }
 
-    __u32 flags = match_policy(task, POLICY_FILE, file_name);
+    __u32 policy_flags = match_policy(task, POLICY_FILE, file_name);
+    if (!policy_flags) goto clear;
 
-    if (flags & POLICY_FILE_CREATE) {
-        ret = e->retval = (flags & POLICY_AUDIT) ? 0 : -1;
+    if (policy_flags & POLICY_FILE_CREATE) {
+        ret = e->retval = (policy_flags & POLICY_AUDIT) ? 0 : -1;
         bpf_ringbuf_submit(e, 0);
     } else {
         ret = 0;
-        bpf_ringbuf_discard(e, 0);
+        goto clear;
     }
 
+    return 0;
+
+clear:
+    bpf_ringbuf_discard(e, 0);
     return ret;
 }
 
@@ -388,6 +408,8 @@ int BPF_PROG(socket_connect, struct socket *sock, struct sockaddr *address,
         return 0;
     }
 
+    bpf_printk("lsm_hook: network: socket_connect\n");
+
     event *e;
     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
     if (!e) {
@@ -396,15 +418,12 @@ int BPF_PROG(socket_connect, struct socket *sock, struct sockaddr *address,
     }    
     
     int ret = init_context(e);
-    if (ret < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
+    if (ret < 0) goto clear;
+
+    e->event_id = SECID_SOCKET_CONNECT;
+    e->retval = 0;
     
     get_process_path(e->data.source, sizeof(e->data.source));
-    
-    e->event_id = SECID_SOCKET_CONNECT;
-
 
     struct network_policy net = {};
     // Handle IPv4
@@ -439,79 +458,91 @@ int BPF_PROG(socket_connect, struct socket *sock, struct sockaddr *address,
 
     net.flags = POLICY_NET_CONNECT;
 
-    __u32 eperm = match_policy(task, POLICY_NETWORK, &net);
+    __u32 policy_flags = match_policy(task, POLICY_NETWORK, &net);
+    if (!policy_flags) goto clear;
 
-    if (eperm & (POLICY_NET_CONNECT | POLICY_NET_DST)) {
-        if ( eperm & POLICY_AUDIT ){
-            e->retval = 0;
+    if (policy_flags & (POLICY_NET_CONNECT | POLICY_NET_DST)) {
+        if ( policy_flags & POLICY_AUDIT ){
+            ret = e->retval = 0;
             bpf_ringbuf_submit(e, 0);
-            return 0;
+            return ret;
         }
-        e->retval = -1;   
+        ret = e->retval = -1;   
         bpf_ringbuf_submit(e, 0);
-        return -1;
+        return ret;
+    }
+    else {
+        goto clear;
     }
 
-    bpf_ringbuf_discard(e, 0);
 	return 0;
-}
 
-SEC("lsm/socket_recvmsg")
-int BPF_PROG(socket_recvmsg, struct socket *sock, struct msghdr *msg, int size, int flags) {
-    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
-
-    if (!should_monitor(task, POLICY_NETWORK)) {
-        return 0;
-    }
-
-    event *e;
-    e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
-    if (!e) {
-        bpf_printk("Failed ringbuf_reserve");
-        return 0;
-    }    
-    
-    int ret = init_context(e);
-    if (ret < 0) {
-        bpf_ringbuf_discard(e, 0);
-        return 0;
-    }
-    
-    get_process_path(e->data.source, sizeof(e->data.source));
-    
-    e->event_id = SECID_SOCKET_RECVMSG;
-
-    struct network_policy net = {};
-    struct sock *sk;
-
-    // Get the socket from the socket structure
-    bpf_probe_read(&sk, sizeof(sk), &sock->sk);
-
-    // Assuming we are using sk_protocol for family detection
-    // u16 protocol = BPF_CORE_READ(sk, sk_protocol);
-    
-    // Get source IP and port
-    net.ip = BPF_CORE_READ(sk, __sk_common.skc_daddr);  // Source IP address
-    net.port = BPF_CORE_READ(sk, __sk_common.skc_num);       // Source port
-
-    net.flags = POLICY_NET_CONNECT;
-
-    __u32 eperm = match_policy(task, POLICY_NETWORK, &net);
-    
-    if (eperm & (POLICY_NET_CONNECT | POLICY_NET_SRC)) {
-        if ( eperm & POLICY_AUDIT ) {
-            e->retval = 0;
-            bpf_ringbuf_submit(e, 0);
-            return 0;
-        }
-        e->retval = -1;   
-        bpf_ringbuf_submit(e, 0);
-        return -1;
-    }
-
+clear:
     bpf_ringbuf_discard(e, 0);
-    return 0;
+    return ret;
 }
+
+// SEC("lsm/socket_recvmsg")
+// int BPF_PROG(socket_recvmsg, struct socket *sock, struct msghdr *msg, int size, int flags) {
+    
+//     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+
+//     if (!should_monitor(task, POLICY_NETWORK)) {
+//         return 0;
+//     }
+
+//     //bpf_printk("lsm_hook: network: socket_recvmsg\n");
+
+//     event *e;
+//     e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+//     if (!e) {
+//         bpf_printk("Failed ringbuf_reserve");
+//         return 0;
+//     }    
+    
+//     int ret = init_context(e);
+//     if (ret < 0) goto clear;
+
+//     e->event_id = SECID_SOCKET_RECVMSG;
+//     e->retval = 0;
+    
+//     get_process_path(e->data.source, sizeof(e->data.source));
+
+//     struct network_policy net = {};
+//     struct sock *sk;
+
+//     // Get the socket from the socket structure
+//     bpf_probe_read(&sk, sizeof(sk), &sock->sk);
+
+//     // Assuming we are using sk_protocol for family detection
+//     // u16 protocol = BPF_CORE_READ(sk, sk_protocol);
+    
+//     // Get source IP and port
+//     net.ip = BPF_CORE_READ(sk, __sk_common.skc_daddr);  // Source IP address
+//     net.port = BPF_CORE_READ(sk, __sk_common.skc_num);       // Source port
+
+//     net.flags = POLICY_NET_CONNECT;
+
+//     __u32 policy_flags = match_policy(task, POLICY_NETWORK, &net);
+//     if (!policy_flags) goto clear;
+    
+//     if (policy_flags & (POLICY_NET_CONNECT | POLICY_NET_SRC)) {
+//         if ( policy_flags & POLICY_AUDIT ) {
+//             ret = e->retval = 0;
+//             bpf_ringbuf_submit(e, 0);
+//             return ret;
+//         }
+//         ret = e->retval = -1;   
+//         bpf_ringbuf_submit(e, 0);
+//         return ret;
+//     }
+
+//     return 0;
+
+// clear:
+//     bpf_ringbuf_discard(e, 0);
+//     return ret;
+// }
 
 // SEC("lsm/capable")
 // int BPF_PROG(capable, struct task_struct *task, const struct cred *cred, int cap)
