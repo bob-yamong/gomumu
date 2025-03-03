@@ -65,7 +65,7 @@ sudo snap alias microk8s.kubectl kubectl
 ...
 - name: containerd-dir
   hostPath:
-    path: /run/containerd # Default EKS. For microk8s, use "/var/snap/microk8s/common/run/" 
+    path: /var/snap/microk8s/common/run/ # Default microk8s. For EKS, use "/run/containerd" 
     type: Directory
 ```
 ### Deploy
