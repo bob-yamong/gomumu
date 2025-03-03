@@ -2,7 +2,7 @@
 # Exit on any error
 set -e
 
-OPERATOR_IMG="anseunghyeon/crd-pod-watcher:latest"
+OPERATOR_IMG="registry.yamong.dev/gomumu-operator:dev"
 APP_IMG="registry.yamong.dev/gomumu:dev"
 
 handle_error() {
@@ -17,7 +17,7 @@ kubectl delete pod yamong || true
 docker rmi ${APP_IMG} || true
 # 기존 오퍼레이터 삭제
 
-kubectl apply -f ./yaml_script/yamong-sa.yaml
+kubectl apply -f ../yaml/yamong-sa.yaml
 
 echo "=== Starting build and deployment process ==="
 make clean

@@ -42,7 +42,7 @@ build: $(BPF_BUILD_DIR)/tracepoint.bpf.o $(BPF_BUILD_DIR)/enforcement.bpf.o $(GO
 # Kubernetes 배포
 deploy: ## Deploy to Kubernetes cluster
 	@echo "Deploying to Kubernetes with image: $(IMG)"
-	kubectl apply -f ./yaml_script/yamong.yaml
+	kubectl apply -f ./yaml/yamong.yaml
 
 # 클린
 clean:
