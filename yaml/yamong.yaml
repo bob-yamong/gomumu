@@ -16,6 +16,8 @@ spec:
       hostPID: true
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
+      imagePullSecrets:
+      - name: regcred
       containers:
       - name: yamong
         image: registry.yamong.dev/gomumu:dev
@@ -64,5 +66,5 @@ spec:
           path: /lib/modules
       - name: containerd-dir
         hostPath:
-          path: /run/containerd # EKS, mk8s 
+          path: /var/snap/microk8s/common/run/ # EKS, mk8s 
           type: Directory
