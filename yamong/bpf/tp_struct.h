@@ -1,5 +1,5 @@
-#ifndef TP_BPF_H
-#define TP_BPF_H
+#ifndef TP_STRUCT_H
+#define TP_STRUCT_H
 
 #define NUM_SYSCALLS 512
 
@@ -65,8 +65,10 @@ struct __attribute__((packed)) policy_value {
 
 struct __attribute__((packed)) network_policy_value {
     __u32 protocol_flags; 
-    __u32 src_ip; 
-    __u32 dst_ip;         
+    __u32 src_ip;
+    __u32 src_subnet_mask;
+    __u32 dst_ip;
+    __u32 dst_subnet_mask;         
     __u16 src_port; 
     __u16 dst_port;   
     __u16 packet_size_limit; 

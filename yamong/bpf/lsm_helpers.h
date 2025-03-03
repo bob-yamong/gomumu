@@ -1,11 +1,11 @@
-#ifndef LSM_BPF_H
-#define LSM_BPF_H
+#ifndef LSM_HELPERS_H
+#define LSM_HELPERS_H
 
 #include <bpf/bpf_core_read.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
 
-#include "lsm_policy.h"
+#include "lsm_struct.h"
 
 #define ETH_P_IP 0x0800  // Define IPv4 Ethernet type
 #define AF_INET 2    // IPv4

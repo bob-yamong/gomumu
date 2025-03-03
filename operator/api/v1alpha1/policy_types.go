@@ -24,7 +24,7 @@ import (
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
 
 // NetworkPolicy defines network policy configuration
-type NetworkPolicy struct {
+type LsmNetworkPolicy struct {
 	IP       string   `json:"ip"`
 	Port     int      `json:"port"`
 	Protocol int      `json:"protocol"`
@@ -48,9 +48,9 @@ type ProcessPolicy struct {
 
 // LsmPolicy defines LSM policy configuration
 type LsmPolicy struct {
-	File    []FilePolicy    `json:"file"`
-	Network []NetworkPolicy `json:"network"`
-	Process []ProcessPolicy `json:"process"`
+	File    []FilePolicy       `json:"file"`
+	Network []LsmNetworkPolicy `json:"network"`
+	Process []ProcessPolicy    `json:"process"`
 }
 
 // TracepointPolicy defines tracepoint policy configuration
@@ -58,10 +58,22 @@ type TracepointPolicy struct {
 	Syscalls []string `json:"syscalls"`
 }
 
+// NetworkPolicy defines network policy configuration
+type NetworkPolicy struct {
+	ProtocolFlags   string `json:"protocol"`
+	SrcIP           string `json:"src_ip"`
+	DstIP           string `json:"dst_ip"`
+	SrcPort         uint16 `json:"src_port"`
+	DstPort         uint16 `json:"dst_port"`
+	PacketSizeLimit uint16 `json:"packet_size_limit"`
+	IsOutgoing      uint8  `json:"outgoing"`
+}
+
 // TargetPolicy defines target-specific policy configuration
 type TargetPolicy struct {
 	LsmPolicies      LsmPolicy        `json:"lsmPolicies"`
 	TracepointPolicy TracepointPolicy `json:"tracepointPolicy"`
+	NetworkPolicy    []NetworkPolicy  `json:"networkPolicy"`
 }
 
 // PolicySpec defines the desired state of Polic식
