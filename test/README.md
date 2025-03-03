@@ -76,6 +76,7 @@ yamong@bob26-ubuntu-(1~8)에 접속후 **microk8s leave**를 하면
      <img width="897" alt="image" src="https://github.com/user-attachments/assets/1d547f72-c6b2-46b1-be3c-50f6748c0819" />
 
 ### 테스트 목록
+**테스트 완료시 아래 표에 추가해주세요.**
 - policy: lsm(f, n, p), tp, network
 - constraint: namespace, labels, container, pod
 - regex: 정책의 targetName
