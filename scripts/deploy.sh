@@ -17,23 +17,52 @@ kubectl delete daemonset yamong || true
 docker rmi ${APP_IMG} || true
 # 기존 오퍼레이터 삭제
 
-kubectl create secret docker-registry regcred \
-    --docker-server=$DOCKER_REGISTRY_SERVER \
-    --docker-username=$DOCKER_REGISTRY_USERNAME \
-    --docker-password=$DOCKER_REGISTRY_PASSWORD \
+# Create registry credentials in default namespace
+if [ -z "$DOCKER_REGISTRY_SERVER" ] || [ -z "$DOCKER_REGISTRY_USERNAME" ] || [ -z "$DOCKER_REGISTRY_PASSWORD" ]; then
+    echo "Warning: Docker registry credentials not fully provided, skipping regcred creation"
+else
+    echo "Checking Docker registry credentials in default namespace"
+    if kubectl get secret regcred -o name 2>/dev/null; then
+        echo "Registry credentials already exist in default namespace"
+    else
+        echo "Creating Docker registry credentials in default namespace"
+        kubectl create secret docker-registry regcred \
+            --docker-server="$DOCKER_REGISTRY_SERVER" \
+            --docker-username="$DOCKER_REGISTRY_USERNAME" \
+            --docker-password="$DOCKER_REGISTRY_PASSWORD" \
+            --dry-run=client -o yaml | kubectl apply -f -
+    fi
+fi
 
+# Set operator namespace with a default if not specified
+OPERATOR_NAMESPACE=${OPERATOR_NAMESPACE:-"operator-system"}
+echo "Using operator namespace: $OPERATOR_NAMESPACE"
+
+# Create operator namespace if it doesn't exist
 if kubectl get namespace "$OPERATOR_NAMESPACE" > /dev/null 2>&1; then
     echo "Namespace '$OPERATOR_NAMESPACE' already exists"
 else
-    echo "Creating Namespace '$OPERATOR_NAMESPACE'"
-    kubectl create namespace operator-system
+    echo "Creating namespace '$OPERATOR_NAMESPACE'"
+    kubectl create namespace "$OPERATOR_NAMESPACE"
 fi
 
-kubectl create secret docker-registry regcred \
-    --docker-server=$DOCKER_REGISTRY_SERVER \
-    --docker-username=$DOCKER_REGISTRY_USERNAME \
-    --docker-password=$DOCKER_REGISTRY_PASSWORD \
-    --namespace=$OPERATOR_NAMESPACE 
+# Create registry credentials in operator namespace
+if [ -z "$DOCKER_REGISTRY_SERVER" ] || [ -z "$DOCKER_REGISTRY_USERNAME" ] || [ -z "$DOCKER_REGISTRY_PASSWORD" ]; then
+    echo "Warning: Docker registry credentials not fully provided, skipping regcred creation in $OPERATOR_NAMESPACE"
+else
+    echo "Checking Docker registry credentials in $OPERATOR_NAMESPACE namespace"
+    if kubectl get secret regcred -n "$OPERATOR_NAMESPACE" -o name 2>/dev/null; then
+        echo "Registry credentials already exist in $OPERATOR_NAMESPACE namespace"
+    else
+        echo "Creating Docker registry credentials in $OPERATOR_NAMESPACE namespace"
+        kubectl create secret docker-registry regcred \
+            --docker-server="$DOCKER_REGISTRY_SERVER" \
+            --docker-username="$DOCKER_REGISTRY_USERNAME" \
+            --docker-password="$DOCKER_REGISTRY_PASSWORD" \
+            --namespace="$OPERATOR_NAMESPACE" \
+            --dry-run=client -o yaml | kubectl apply -f -
+    fi
+fi
 
 kubectl apply -f ./yaml/yamong-sa.yaml
 
