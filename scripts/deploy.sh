@@ -17,6 +17,24 @@ kubectl delete daemonset yamong || true
 docker rmi ${APP_IMG} || true
 # 기존 오퍼레이터 삭제
 
+kubectl create secret docker-registry regcred \
+    --docker-server=$DOCKER_REGISTRY_SERVER \
+    --docker-username=$DOCKER_REGISTRY_USERNAME \
+    --docker-password=$DOCKER_REGISTRY_PASSWORD \
+
+if kubectl get namespace "$OPERATOR_NAMESPACE" > /dev/null 2>&1; then
+    echo "Namespace '$OPERATOR_NAMESPACE' already exists"
+else
+    echo "Creating Namespace '$OPERATOR_NAMESPACE'"
+    kubectl create namespace operator-system
+fi
+
+kubectl create secret docker-registry regcred \
+    --docker-server=$DOCKER_REGISTRY_SERVER \
+    --docker-username=$DOCKER_REGISTRY_USERNAME \
+    --docker-password=$DOCKER_REGISTRY_PASSWORD \
+    --namespace=$OPERATOR_NAMESPACE 
+
 kubectl apply -f ./yaml/yamong-sa.yaml
 
 echo "=== Starting build and deployment process ==="

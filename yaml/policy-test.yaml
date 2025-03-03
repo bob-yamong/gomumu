@@ -12,9 +12,10 @@ spec:
     - lsmPolicies:
         file:
           - path: "/etc/passwd"
-            flags: ["read", "write", "append"]  # 구체적인 flag 지정
+            flags: ["read", "write", "append"]
             uid: []
         network: []
         process: []
       tracepointPolicy:
-        syscalls: ["open", "openat", "write"]  # 관련 syscall 지정
+        syscalls: ["openat"]
+      networkPolicy: []
