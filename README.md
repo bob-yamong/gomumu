@@ -3,21 +3,97 @@
 ## Prequisite
 
 ```sh
+git clone https://github.com/bob-yamong/gomumu.git
+cd gomumu
+
+# Enable lsm
 bash ./scripts/setup/lsm-config.sh
 sudo reboot
+
+# Install dependencies
 bash ./scripts/setup/install-dependencies.sh
+
+# Install golang
 bash ./scripts/setup/install-go.sh
+source ~/.bashrc
+go version
+
+# Install docker
 bash ./scripts/setup/install-docker.sh
 sudo usermod -aG docker <user_id>
+#-------
+# exit
+# -------
+docker login -u <docker_id> registry.yamong.dev
+
+# Add alias
+sudo snap alias microk8s.kubectl kubectl
+```
+
+## Config Environment Variable
+```sh
+export DOCKER_REGISTRY_SERVER=YOUR_DOCKER_REGISTRY_SERVER
+export DOCKER_REGISTRY_USERNAME=YOUR_DOCKER_REGISTRY_USERNAME
+export DOCKER_REGISTRY_PASSWORD=YOUR-DOCKER_REGISTRY_PASSWORD
+export OPERATOR_NAMESPACE=YOUR_OPERATOR_NAMESPACE
 ```
 
 ## How to Run
-
+> [!WARNING]  
+> **Depending on EKS and microk8s, yamong.yaml file needs to be modified.**
+```yaml
+# ./yaml/yamong.yaml
+...
+- name: containerd-dir
+  hostPath:
+    path: /run/containerd # Default EKS. For microk8s, use "/var/snap/microk8s/common/run/" 
+    type: Directory
+```
+### Deploy
 ```sh
 sudo bash ./scripts/deploy.sh
 ```
-
-## How to Build bpf.c
+### Check Pods
+```sh
+kubectl get pods -A
+```
+## Test Policy
+### Apply Policy
+```sh
+kubectl apply -f policy-test.yaml
+kubectl apply -f test-pod.yaml
+```
+### Test Enforcement & Logging
+```sh
+kubectl get pods
+kubectl exec -it podtest-passwd -- /bin/bash
+```
+### Example Policy File
+```yaml
+apiVersion: watch.yamong.com/v1alpha1
+kind: Policy
+metadata:
+  name: passwd-restrict-policy
+spec:
+  apiVersion: "v1alpha1"
+  name: "passwd-restrict-policy"
+  classification: "pod"
+  targetName: "podtest*"
+  priority: 1
+  policies:
+    - lsmPolicies:
+        file:
+          - path: "/etc/passwd"
+            flags: ["read", "write", "append"]
+            uid: []
+        network: []
+        process: []
+      tracepointPolicy:
+        syscalls: ["openat"]
+      networkPolicy: []
+```
+## Debug guide
+### How to Build bpf.c
 
 1. Create a `build` directory inside `yamong/pkg/eBPF`
 2. Build the .o files from the bpf.c code using make in `yamong/bpf`
@@ -32,7 +108,7 @@ eBPF
 └── tracepoint.go
 ```
 
-## BPF Debug Guide
+### BPF Debuging
 
 1. Check if the BPF program is loaded:
 
