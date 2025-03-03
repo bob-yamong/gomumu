@@ -18,7 +18,7 @@ GOARCH ?= amd64
 GO_BUILD_FLAGS := -v
 
 # 이미지 관련 변수
-IMG ?= yamong:latest  # build.sh에서 전달받을 이미지 태그
+IMG ?= regitry.yamong.dev/gomumu:dev  # build.sh에서 전달받을 이미지 태그
 
 .PHONY: all clean build docker-build deploy
 
@@ -38,12 +38,6 @@ $(GO_BUILD_DIR)/yamong: $(BPF_BUILD_DIR)/tracepoint.bpf.o $(BPF_BUILD_DIR)/enfor
 
 # 전체 빌드
 build: $(BPF_BUILD_DIR)/tracepoint.bpf.o $(BPF_BUILD_DIR)/enforcement.bpf.o $(GO_BUILD_DIR)/yamong
-
-# Docker 이미지 빌드
-docker-build: build
-	docker build -t $(IMG) \
-		--build-arg BPF_TARGET_ARCH=x86 \
-		-f Dockerfile .
 
 # Kubernetes 배포
 deploy: ## Deploy to Kubernetes cluster

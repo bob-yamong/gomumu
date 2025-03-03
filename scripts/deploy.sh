@@ -3,7 +3,7 @@
 set -e
 
 OPERATOR_IMG="anseunghyeon/crd-pod-watcher:latest"
-APP_IMG="anseunghyeon/yamong-test-1:v1.0.3"
+APP_IMG="registry.yamong.dev/gomumu:dev"
 
 handle_error() {
     echo "Error: $1"
@@ -39,7 +39,4 @@ fi
 
 echo "Building and deploying main application..."
 cd ..
-make build
-make docker-build IMG="${APP_IMG}"
-docker push "${APP_IMG}"
 make deploy IMG="${APP_IMG}"
