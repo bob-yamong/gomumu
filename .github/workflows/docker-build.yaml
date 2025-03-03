@@ -1,0 +1,47 @@
+name: Build and Push Docker Image
+
+on:
+  push:
+    branches:
+      - "**"
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - name: Set up image tag variables
+        shell: bash
+        run: |
+          # Extract repository name (everything after the slash)
+          REPO_NAME=$(echo "${GITHUB_REPOSITORY}" | cut -d'/' -f2)
+          # Extract branch name from the ref (works for branch pushes)
+          BRANCH_NAME=${GITHUB_REF##*/}
+          # Export these as environment variables for later steps
+          echo "REPO_NAME=${REPO_NAME}" >> $GITHUB_ENV
+          echo "BRANCH_NAME=${BRANCH_NAME}" >> $GITHUB_ENV
+
+      - name: Run setup scripts
+        run: |
+          bash ./scripts/setup/install-dependencies.sh
+          bash ./scripts/setup/install-docker.sh
+
+      - name: Build project with make
+        run: make build
+
+      - name: Build Docker image
+        run: |
+          # Build the Docker image using the Dockerfile
+          # The image will be tagged as: registry.yamong.dev/{repository_name}:{branch_name}
+          docker build \
+            -t registry.yamong.dev/${{ env.REPO_NAME }}:${{ env.BRANCH_NAME }} \
+            --build-arg BPF_TARGET_ARCH=x86 \
+            -f Dockerfile .
+
+      - name: Log in to Docker registry
+        run: echo "${{ secrets.DOCKER_PASSWORD }}" | docker login registry.yamong.dev -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
+
+      - name: Push Docker image
+        run: docker push registry.yamong.dev/${{ env.REPO_NAME }}:${{ env.BRANCH_NAME }}
