@@ -6,6 +6,7 @@
 bash ./scripts/setup/lsm-config.sh
 sudo reboot
 bash ./scripts/setup/install-dependencies.sh
+bash ./scripts/setup/install-go.sh
 bash ./scripts/setup/install-docker.sh
 sudo usermod -aG docker <user_id>
 ```
