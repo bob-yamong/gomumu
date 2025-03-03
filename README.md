@@ -1,6 +1,18 @@
 # Poject Gomumu
+Policy-based eBPF Container Runtime Solution
 
 ## Prerequisite
+### Install microk8s
+```sh
+sudo snap install microk8s --classic
+sudo usermod -a -G microk8s $USER
+mkdir -p ~/.kube
+chmod 0700 ~/.kube
+# reopen shell
+exit
+
+microk8s status --wait-ready
+```
 
 ### Clone Repository
 ```sh
