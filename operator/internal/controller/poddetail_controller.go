@@ -110,6 +110,10 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			podDetail.Spec.Labels = pod.Labels
 			updated = true
 		}
+		if podDetail.Spec.PodIP != pod.Status.PodIP {
+			podDetail.Spec.PodIP = pod.Status.PodIP
+			updated = true
+		}
 
 		if updated {
 			podDetail.Status.LastUpdateTime = &metav1.Time{Time: time.Now()}
