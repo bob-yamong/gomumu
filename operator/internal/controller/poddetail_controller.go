@@ -77,6 +77,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 				Containers: containers,
 				Namespace:  pod.Namespace,
 				Labels:     pod.Labels,
+				PodIP:      pod.Status.PodIP,
 			},
 			Status: watchv1alpha1.PodDetailStatus{
 				LastUpdateTime: &metav1.Time{Time: time.Now()},

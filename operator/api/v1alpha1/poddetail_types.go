@@ -33,6 +33,7 @@ type PodDetailSpec struct {
 	Containers []ContainerInfo   `json:"containers,omitempty"`
 	Namespace  string            `json:"namespace,omitempty"`
 	Labels     map[string]string `json:"labels,omitempty"`
+	PodIP      string            `json:"podIP,omitempty"`
 }
 
 type PodDetailStatus struct {
