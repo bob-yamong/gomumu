@@ -239,6 +239,7 @@ func matchPodToPolicies(pd *common.PodDetail) {
 				MntNsID:       mntNsID,
 				PodName:       pd.Spec.PodName,
 				ContainerName: containerInfo.ContainerName,
+				PodIP:         pd.Spec.PodIP,
 			}
 
 			log.Printf("Creating/Updating match for container '%s' with PID %d, NS IDs: {%d, %d}",
@@ -345,6 +346,7 @@ func matchPolicyToAllPods(policy *common.Policy) {
 					MntNsID:       mntNsID,
 					PodName:       pd.Spec.PodName,
 					ContainerName: containerInfo.ContainerName,
+					PodIP:         pd.Spec.PodIP,
 				}
 
 				log.Printf("Container '%s' matches policy '%s' (classification: %s, targetName: %s)",
