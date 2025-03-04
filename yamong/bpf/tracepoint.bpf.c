@@ -67,15 +67,15 @@ int trace_net_dev_xmit(struct trace_event_raw_net_dev_xmit *ctx) {
     return process_packet(ctx, true);
 }
 
-SEC("tracepoint/net/netif_receive_skb")
-int trace_netif_receive_skb(struct trace_event_raw_net_dev_rx_verbose_template *ctx) {
+SEC("tracepoint/net/netif_receive_skb_entry")
+int trace_netif_receive_skb_entry(struct trace_event_raw_net_dev_rx_template *ctx) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
     if (!should_monitor(task, POLICY_NETWORK)) {
         return 0;
     }
 
-    bpf_printk("network_bpf 2");
+    bpf_printk("network_bpf 2 (entry)");
 
     return process_packet(ctx, false);
 }
