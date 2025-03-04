@@ -110,7 +110,11 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			podDetail.Spec.Labels = pod.Labels
 			updated = true
 		}
-		if podDetail.Spec.PodIP != pod.Status.PodIP {
+		if !reflect.DeepEqual(podDetail.Spec.PodIP, pod.Status.PodIP) {
+			logger.Info("Pod IP comparison",
+				"pod", pod.Name,
+				"current_ip", podDetail.Spec.PodIP,
+				"new_ip", pod.Status.PodIP)
 			podDetail.Spec.PodIP = pod.Status.PodIP
 			updated = true
 		}
