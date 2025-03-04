@@ -11,7 +11,9 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	watchv1alpha1 "github.com/bob-yamong/gomumu/operator/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -136,5 +138,16 @@ func (r *PodDetailReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&corev1.Pod{}).
 		Owns(&watchv1alpha1.PodDetail{}).
+		WithEventFilter(predicate.Funcs{
+			UpdateFunc: func(e event.UpdateEvent) bool {
+				oldPod, ok1 := e.ObjectOld.(*corev1.Pod)
+				newPod, ok2 := e.ObjectNew.(*corev1.Pod)
+				if !ok1 || !ok2 {
+					return true
+				}
+				return oldPod.Status.PodIP != newPod.Status.PodIP ||
+					oldPod.Status.Phase != newPod.Status.Phase
+			},
+		}).
 		Complete(r)
 }
