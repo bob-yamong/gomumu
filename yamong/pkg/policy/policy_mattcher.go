@@ -242,8 +242,8 @@ func matchPodToPolicies(pd *common.PodDetail) {
 				PodIP:         pd.Spec.PodIP,
 			}
 
-			log.Printf("Creating/Updating match for container '%s' with PID %d, NS IDs: {%d, %d}",
-				containerID, pid, pidNsID, mntNsID)
+			log.Printf("Creating/Updating match for container '%s' with PID %d, NS IDs: {%d, %d}, PodIP: %s",
+				containerID, pid, pidNsID, mntNsID, pd.Spec.PodIP)
 
 			matchStore.UpdateMatch(containerID, match)
 		}
@@ -349,8 +349,8 @@ func matchPolicyToAllPods(policy *common.Policy) {
 					PodIP:         pd.Spec.PodIP,
 				}
 
-				log.Printf("Container '%s' matches policy '%s' (classification: %s, targetName: %s)",
-					containerID, policy.Name, policy.Spec.Classification, policy.Spec.TargetName)
+				log.Printf("Container '%s' matches policy '%s' (classification: %s, targetName: %s), PodIP: %s",
+					containerID, policy.Name, policy.Spec.Classification, policy.Spec.TargetName, pd.Spec.PodIP)
 
 				matchStore.UpdateMatch(containerID, match)
 			}
