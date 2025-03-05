@@ -155,34 +155,13 @@ func matchPodToPolicies(pd *common.PodDetail) {
 			// classification에 따라 다른 매칭 로직 적용
 			switch policy.Spec.Classification {
 			case "container":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, containerInfo.ContainerName)
-				if err != nil {
-					log.Printf("regex match error in containerName '%s': %v", containerInfo.ContainerName, err)
-					continue
-				}
-				if matched {
-					isMatched = true
-				}
+				isMatched = matchTarget(policy.Spec.TargetName, containerInfo.ContainerName)
 
 			case "pod":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.PodName)
-				if err != nil {
-					log.Printf("regex match error in podName '%s': %v", pd.Spec.PodName, err)
-					continue
-				}
-				if matched {
-					isMatched = true
-				}
+				isMatched = matchTarget(policy.Spec.TargetName, pd.Spec.PodName)
 
 			case "namespace":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.Namespace)
-				if err != nil {
-					log.Printf("regex match error in namespace '%s': %v", pd.Spec.Namespace, err)
-					continue
-				}
-				if matched {
-					isMatched = true
-				}
+				isMatched = matchTarget(policy.Spec.TargetName, pd.Spec.Namespace)
 
 			case "labels":
 				parts := strings.Split(policy.Spec.TargetName, "=")
@@ -268,34 +247,13 @@ func matchPolicyToAllPods(policy *common.Policy) {
 			// classification에 따라 다른 매칭 로직 적용
 			switch policy.Spec.Classification {
 			case "container":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, containerInfo.ContainerName)
-				if err != nil {
-					log.Printf("regex match error in containerName '%s': %v", containerInfo.ContainerName, err)
-					continue
-				}
-				if matched {
-					isMatched = true
-				}
+				isMatched = matchTarget(policy.Spec.TargetName, containerInfo.ContainerName)
 
 			case "pod":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.PodName)
-				if err != nil {
-					log.Printf("regex match error in podName '%s': %v", pd.Spec.PodName, err)
-					continue
-				}
-				if matched {
-					isMatched = true
-				}
+				isMatched = matchTarget(policy.Spec.TargetName, pd.Spec.PodName)
 
 			case "namespace":
-				matched, err := regexp.MatchString(policy.Spec.TargetName, pd.Spec.Namespace)
-				if err != nil {
-					log.Printf("regex match error in namespace '%s': %v", pd.Spec.Namespace, err)
-					continue
-				}
-				if matched {
-					isMatched = true
-				}
+				isMatched = matchTarget(policy.Spec.TargetName, pd.Spec.Namespace)
 
 			case "labels":
 				parts := strings.Split(policy.Spec.TargetName, "=")
@@ -363,6 +321,27 @@ func contains(slice []string, item string) bool {
 		}
 	}
 	return false
+}
+
+// matchTarget checks if target matches pattern
+// If pattern contains wildcard characters (* or ?), it uses regex matching
+// Otherwise, it performs exact string matching
+func matchTarget(pattern, target string) bool {
+	// Check if pattern contains wildcard characters
+	if strings.ContainsAny(pattern, "*?") {
+		// Use regex for patterns with wildcards
+		regexPattern := "^" + strings.ReplaceAll(strings.ReplaceAll(
+			regexp.QuoteMeta(pattern), "\\*", ".*"), "\\?", ".") + "$"
+		matched, err := regexp.MatchString(regexPattern, target)
+		if err != nil {
+			log.Printf("regex match error for pattern '%s' and target '%s': %v", pattern, target, err)
+			return false
+		}
+		return matched
+	}
+
+	// Use exact matching for patterns without wildcards
+	return pattern == target
 }
 
 func convertToPodDetail(obj interface{}) (*common.PodDetail, error) {
