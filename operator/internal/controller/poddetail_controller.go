@@ -145,7 +145,7 @@ func (r *PodDetailReconciler) SetupWithManager(mgr ctrl.Manager) error {
 				if !ok1 || !ok2 {
 					return true
 				}
-				if oldPod.Status.PodIP != newPod.Status.PodIP {
+				if oldPod.Status.PodIP != newPod.Status.PodIP || newPod.Status.PodIP != "" {
 					return true
 				}
 				if oldPod.Status.Phase != newPod.Status.Phase {
@@ -154,8 +154,22 @@ func (r *PodDetailReconciler) SetupWithManager(mgr ctrl.Manager) error {
 				if newPod.Status.PodIP == "" && newPod.Status.Phase == corev1.PodRunning {
 					return true
 				}
+				if !reflect.DeepEqual(oldPod.Labels, newPod.Labels) {
+					return true
+				}
+				if len(oldPod.Status.ContainerStatuses) != len(newPod.Status.ContainerStatuses) {
+					return true
+				}
 
-				return false
+				oldContainerIDs := make(map[string]string)
+				newContainerIDs := make(map[string]string)
+				for _, cs := range oldPod.Status.ContainerStatuses {
+					oldContainerIDs[cs.Name] = cs.ContainerID
+				}
+				for _, cs := range newPod.Status.ContainerStatuses {
+					newContainerIDs[cs.Name] = cs.ContainerID
+				}
+				return !reflect.DeepEqual(oldContainerIDs, newContainerIDs)
 			},
 		}).
 		Complete(r)
