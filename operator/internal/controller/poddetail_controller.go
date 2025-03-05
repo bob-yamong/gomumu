@@ -31,10 +31,12 @@ type PodDetailReconciler struct {
 
 func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := log.FromContext(ctx)
+	logger.Info("Starting reconciliation", "namespace", req.Namespace, "name", req.Name)
 
 	var pod corev1.Pod
 	if err := r.Get(ctx, req.NamespacedName, &pod); err != nil {
 		if errors.IsNotFound(err) {
+			logger.Info("Pod not found, checking if CR needs to be deleted", "namespace", req.Namespace, "name", req.Name)
 			crName := req.Namespace + "--" + req.Name
 			var existingCR watchv1alpha1.PodDetail
 			crKey := types.NamespacedName{
@@ -51,12 +53,15 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
+	logger.Info("Pod found", "podIP", pod.Status.PodIP, "phase", pod.Status.Phase)
+
 	containers := make([]watchv1alpha1.ContainerInfo, 0, len(pod.Status.ContainerStatuses))
 	for _, cs := range pod.Status.ContainerStatuses {
 		containers = append(containers, watchv1alpha1.ContainerInfo{
 			ContainerName: cs.Name,
 			ContainerID:   cs.ContainerID,
 		})
+		logger.V(1).Info("Container status", "name", cs.Name, "id", cs.ContainerID, "ready", cs.Ready)
 	}
 
 	crName := pod.Namespace + "--" + pod.Name
@@ -69,6 +74,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	updated := false
 
 	if err != nil && errors.IsNotFound(err) {
+		logger.Info("Creating new PodDetail CR", "name", crName, "podIP", podDetail.Spec.PodIP)
 		podDetail = watchv1alpha1.PodDetail{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      crName,
@@ -80,7 +86,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 				Containers: containers,
 				Namespace:  pod.Namespace,
 				Labels:     pod.Labels,
-				PodIP:      pod.Status.PodIP,
+				PodIP:      "0",
 			},
 			Status: watchv1alpha1.PodDetailStatus{
 				LastUpdateTime: &metav1.Time{Time: time.Now()},
@@ -99,7 +105,9 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	} else if err != nil {
 		return ctrl.Result{}, err
 	} else {
+		logger.Info("Updating existing PodDetail CR", "name", crName, "currentPodIP", podDetail.Spec.PodIP, "newPodIP", pod.Status.PodIP)
 		if podDetail.Spec.NodeName != pod.Spec.NodeName {
+			logger.Info("NodeName changed", "old", podDetail.Spec.NodeName, "new", pod.Spec.NodeName)
 			podDetail.Spec.NodeName = pod.Spec.NodeName
 			updated = true
 		}
@@ -115,11 +123,15 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			podDetail.Spec.Labels = pod.Labels
 			updated = true
 		}
-		podDetail.Spec.PodIP = pod.Status.PodIP
-		updated = true
+		if pod.Status.PodIP != "" {
+			logger.Info("Updating PodIP", "old", podDetail.Spec.PodIP, "new", pod.Status.PodIP)
+			podDetail.Spec.PodIP = pod.Status.PodIP
+			updated = true
+		}
 	}
 
 	if updated {
+		logger.Info("Updating PodDetail CR with changes", "name", crName)
 		podDetail.Status.LastUpdateTime = &metav1.Time{Time: time.Now()}
 		if updateErr := r.Update(ctx, &podDetail); updateErr != nil {
 			logger.Error(updateErr, "Failed to update PodDetail CR")
@@ -129,6 +141,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	if pod.Status.PodIP == "" {
+		logger.Info("Pod IP not yet assigned, requeueing", "name", pod.Name)
 		return ctrl.Result{RequeueAfter: time.Second * 5}, nil
 	}
 
@@ -142,9 +155,20 @@ func (r *PodDetailReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			UpdateFunc: func(e event.UpdateEvent) bool {
 				oldPod, ok1 := e.ObjectOld.(*corev1.Pod)
 				newPod, ok2 := e.ObjectNew.(*corev1.Pod)
+				logger := log.FromContext(context.Background())
+
 				if !ok1 || !ok2 {
+					logger.Info("Pod type assertion failed")
 					return true
 				}
+
+				logger.V(1).Info("Pod update event",
+					"name", newPod.Name,
+					"oldIP", oldPod.Status.PodIP,
+					"newIP", newPod.Status.PodIP,
+					"oldPhase", oldPod.Status.Phase,
+					"newPhase", newPod.Status.Phase)
+
 				if oldPod.Status.PodIP != newPod.Status.PodIP || newPod.Status.PodIP != "" {
 					return true
 				}
