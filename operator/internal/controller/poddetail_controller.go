@@ -86,6 +86,10 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			},
 		}
 		if createErr := r.Create(ctx, &podDetail); createErr != nil {
+			if errors.IsAlreadyExists(createErr) {
+				logger.Info("PodDetail CR already exists, will update in next reconciliation", "CRName", crName)
+				return ctrl.Result{Requeue: true}, nil
+			}
 			logger.Error(createErr, "Failed to create PodDetail CR")
 			return ctrl.Result{}, createErr
 		}
@@ -137,7 +141,6 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 func (r *PodDetailReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&corev1.Pod{}).
-		Owns(&watchv1alpha1.PodDetail{}).
 		WithEventFilter(predicate.Funcs{
 			UpdateFunc: func(e event.UpdateEvent) bool {
 				oldPod, ok1 := e.ObjectOld.(*corev1.Pod)
