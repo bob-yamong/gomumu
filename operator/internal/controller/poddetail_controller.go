@@ -99,26 +99,23 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	} else if err != nil {
 		return ctrl.Result{}, err
 	} else {
-
 		if podDetail.Spec.NodeName != pod.Spec.NodeName {
 			podDetail.Spec.NodeName = pod.Spec.NodeName
+			updated = true
 		}
 		if !reflect.DeepEqual(podDetail.Spec.Containers, containers) {
 			podDetail.Spec.Containers = containers
+			updated = true
 		}
 		if podDetail.Spec.Namespace != pod.Namespace {
 			podDetail.Spec.Namespace = pod.Namespace
+			updated = true
 		}
 		if !reflect.DeepEqual(podDetail.Spec.Labels, pod.Labels) {
 			podDetail.Spec.Labels = pod.Labels
+			updated = true
 		}
-		if podDetail.Spec.PodIP != pod.Status.PodIP {
-			logger.Info("Pod IP comparison",
-				"pod", pod.Name,
-				"current_ip", podDetail.Spec.PodIP,
-				"new_ip", pod.Status.PodIP)
-			podDetail.Spec.PodIP = pod.Status.PodIP
-		}
+		podDetail.Spec.PodIP = pod.Status.PodIP
 		updated = true
 	}
 
@@ -129,6 +126,10 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			return ctrl.Result{}, updateErr
 		}
 		logger.Info("PodDetail CR updated", "CRName", crName)
+	}
+
+	if pod.Status.PodIP == "" {
+		return ctrl.Result{RequeueAfter: time.Second * 5}, nil
 	}
 
 	return ctrl.Result{}, nil
