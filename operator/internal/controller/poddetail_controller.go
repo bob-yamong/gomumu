@@ -66,6 +66,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		Name:      crName,
 		Namespace: "default",
 	}, &podDetail)
+	updated := false
 
 	if err != nil && errors.IsNotFound(err) {
 		podDetail = watchv1alpha1.PodDetail{
@@ -98,23 +99,18 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	} else if err != nil {
 		return ctrl.Result{}, err
 	} else {
-		updated := false
 
 		if podDetail.Spec.NodeName != pod.Spec.NodeName {
 			podDetail.Spec.NodeName = pod.Spec.NodeName
-			updated = true
 		}
 		if !reflect.DeepEqual(podDetail.Spec.Containers, containers) {
 			podDetail.Spec.Containers = containers
-			updated = true
 		}
 		if podDetail.Spec.Namespace != pod.Namespace {
 			podDetail.Spec.Namespace = pod.Namespace
-			updated = true
 		}
 		if !reflect.DeepEqual(podDetail.Spec.Labels, pod.Labels) {
 			podDetail.Spec.Labels = pod.Labels
-			updated = true
 		}
 		if podDetail.Spec.PodIP != pod.Status.PodIP {
 			logger.Info("Pod IP comparison",
@@ -122,17 +118,17 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 				"current_ip", podDetail.Spec.PodIP,
 				"new_ip", pod.Status.PodIP)
 			podDetail.Spec.PodIP = pod.Status.PodIP
-			updated = true
 		}
+		updated = true
+	}
 
-		if updated {
-			podDetail.Status.LastUpdateTime = &metav1.Time{Time: time.Now()}
-			if updateErr := r.Update(ctx, &podDetail); updateErr != nil {
-				logger.Error(updateErr, "Failed to update PodDetail CR")
-				return ctrl.Result{}, updateErr
-			}
-			logger.Info("PodDetail CR updated", "CRName", crName)
+	if updated {
+		podDetail.Status.LastUpdateTime = &metav1.Time{Time: time.Now()}
+		if updateErr := r.Update(ctx, &podDetail); updateErr != nil {
+			logger.Error(updateErr, "Failed to update PodDetail CR")
+			return ctrl.Result{}, updateErr
 		}
+		logger.Info("PodDetail CR updated", "CRName", crName)
 	}
 
 	return ctrl.Result{}, nil
