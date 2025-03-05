@@ -116,7 +116,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			podDetail.Spec.Labels = pod.Labels
 			updated = true
 		}
-		if !reflect.DeepEqual(podDetail.Spec.PodIP, pod.Status.PodIP) {
+		if podDetail.Spec.PodIP != pod.Status.PodIP {
 			logger.Info("Pod IP comparison",
 				"pod", pod.Name,
 				"current_ip", podDetail.Spec.PodIP,
@@ -148,8 +148,17 @@ func (r *PodDetailReconciler) SetupWithManager(mgr ctrl.Manager) error {
 				if !ok1 || !ok2 {
 					return true
 				}
-				return oldPod.Status.PodIP != newPod.Status.PodIP ||
-					oldPod.Status.Phase != newPod.Status.Phase
+				if oldPod.Status.PodIP != newPod.Status.PodIP {
+					return true
+				}
+				if oldPod.Status.Phase != newPod.Status.Phase {
+					return true
+				}
+				if newPod.Status.PodIP == "" && newPod.Status.Phase == corev1.PodRunning {
+					return true
+				}
+
+				return false
 			},
 		}).
 		Complete(r)
