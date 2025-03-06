@@ -1,0 +1,32 @@
+apiVersion: watch.yamong.com/v1alpha1
+kind: Policy
+metadata:
+  name: test-network-policy
+spec:
+  apiVersion: "v1"
+  name: "test-network-policy"
+  classification: "pod"
+  targetName: "test1"
+  priority: 1
+  policies:
+    - lsmPolicies:
+        file: []
+        network: []
+        process: []
+      tracepointPolicy:
+        syscalls: []
+      networkPolicy:
+        - protocol: "tcp"
+          src_ip: "0.0.0.0"
+          dst_ip: "0.0.0.0"
+          src_port: 0
+          dst_port: 0
+          packet_size_limit: 1500
+          outgoing: 1
+        - protocol: "udp"
+          src_ip: "0.0.0.0"
+          dst_ip: "0.0.0.0"
+          src_port: 0
+          dst_port: 0
+          packet_size_limit: 512
+          outgoing: 1

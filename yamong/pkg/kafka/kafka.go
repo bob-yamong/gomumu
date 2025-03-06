@@ -66,8 +66,8 @@ func (kp *KafkaProducer) Close() {
 // ExtendedLSMEvent enriches the original LSMEvent with node and container metadata.
 type ExtendedLSMEvent struct {
 	model.LSMEventStr
-	NodeName      string `json:"nodeName"`
-	ContainerName string `json:"containerName"`
+	NodeName      string               `json:"nodeName"`
+	ContainerInfo util.ReverseMapValue `json:"containInfo"`
 }
 
 // SendBatchLSM sends a batch of enriched LSM events to the given Kafka topic.
@@ -86,19 +86,18 @@ func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) 
 	// Process each LSM event.
 	for _, e := range lsmEvents {
 		// Lookup the container name using the provided namespace IDs.
-		containerName, err := util.GetContainerName(e.PidID, e.MntID)
+		containerInfo, err := util.GetContainerInfo(e.PidID, e.MntID)
 		if err != nil {
 			log.Printf("Could not get container name for LSM event %+v: %v", e, err)
-			containerName = "unknown"
 		}
 
 		// Build the extended event.
 
 		stringifiedEvent := e.ToStringified()
 		extended := ExtendedLSMEvent{
-			LSMEventStr:   		stringifiedEvent,
-			NodeName:      		nodeName,
-			ContainerName: 		containerName,
+			LSMEventStr:   stringifiedEvent,
+			NodeName:      nodeName,
+			ContainerInfo: containerInfo,
 		}
 
 		data, err := json.Marshal(extended)
@@ -107,20 +106,20 @@ func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) 
 			continue
 		}
 
-        // 비동기 Produce
-        err = kp.producer.Produce(&ckafka.Message{
-            TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
-            Value:          data,
-        }, nil)
-        if err != nil {
-            // 큐가 꽉 찼거나 기타 오류
-            log.Printf("Produce error: %v", err)
-        }
-    }
+		// 비동기 Produce
+		err = kp.producer.Produce(&ckafka.Message{
+			TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
+			Value:          data,
+		}, nil)
+		if err != nil {
+			// 큐가 꽉 찼거나 기타 오류
+			log.Printf("Produce error: %v", err)
+		}
+	}
 
-    // 비동기로 전송되므로, 여기서 바로 err 체크는 어렵고
-    // 위 delivery handler에서 확인. 필요시 Flush() 호출 가능.
-    // ex) kp.producer.Flush(5000) // 5초 이내 전송 시도 후 반환
+	// 비동기로 전송되므로, 여기서 바로 err 체크는 어렵고
+	// 위 delivery handler에서 확인. 필요시 Flush() 호출 가능.
+	// ex) kp.producer.Flush(5000) // 5초 이내 전송 시도 후 반환
 
 	return nil
 }
@@ -128,8 +127,8 @@ func (kp *KafkaProducer) SendBatchLSM(lsmEvents []model.LSMEvent, topic string) 
 // ExtendedTPEvent enriches the original TPEvent with node and container metadata.
 type ExtendedTPEvent struct {
 	model.TPEventStr
-	NodeName      string `json:"nodeName"`
-	ContainerName string `json:"containerName"`
+	NodeName      string               `json:"nodeName"`
+	ContainerInfo util.ReverseMapValue `json:"containInfo"`
 }
 
 // SendBatchTP sends a batch of enriched TP events to the given Kafka topic.
@@ -148,18 +147,17 @@ func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error
 	// Process each TP event.
 	for _, e := range events {
 		// Use the PID and MNT namespace IDs from the embedded Task.
-		containerName, err := util.GetContainerName(e.Task.PidNamespace, e.Task.MntNamespace)
+		containerInfo, err := util.GetContainerInfo(e.Task.PidNamespace, e.Task.MntNamespace)
 		if err != nil {
 			log.Printf("Could not get container name for TP event %+v: %v", e, err)
-			containerName = "unknown"
 		}
 
 		// Build the extended TP event.
 		stringifiedEvent := e.ToStringified()
 		extended := ExtendedTPEvent{
-			TPEventStr:    		stringifiedEvent,
-			NodeName:      		nodeName,
-			ContainerName:  	containerName,
+			TPEventStr:    stringifiedEvent,
+			NodeName:      nodeName,
+			ContainerInfo: containerInfo,
 		}
 
 		data, err := json.Marshal(extended)
@@ -168,20 +166,20 @@ func (kp *KafkaProducer) SendBatchTP(events []model.TPEvent, topic string) error
 			continue
 		}
 
-        // 비동기 Produce
-        err = kp.producer.Produce(&ckafka.Message{
-            TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
-            Value:          data,
-        }, nil)
-        if err != nil {
-            // 큐가 꽉 찼거나 기타 오류
-            log.Printf("Produce error: %v", err)
-        }
-    }
+		// 비동기 Produce
+		err = kp.producer.Produce(&ckafka.Message{
+			TopicPartition: ckafka.TopicPartition{Topic: &topic, Partition: ckafka.PartitionAny},
+			Value:          data,
+		}, nil)
+		if err != nil {
+			// 큐가 꽉 찼거나 기타 오류
+			log.Printf("Produce error: %v", err)
+		}
+	}
 
-    // 비동기로 전송되므로, 여기서 바로 err 체크는 어렵고
-    // 위 delivery handler에서 확인. 필요시 Flush() 호출 가능.
-    // ex) kp.producer.Flush(5000) // 5초 이내 전송 시도 후 반환
+	// 비동기로 전송되므로, 여기서 바로 err 체크는 어렵고
+	// 위 delivery handler에서 확인. 필요시 Flush() 호출 가능.
+	// ex) kp.producer.Flush(5000) // 5초 이내 전송 시도 후 반환
 
-    return nil
+	return nil
 }

@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test1
+spec:
+  containers:
+  - name: test1
+    image: busybox
+    command: ["/bin/sh", "-c", "while true; do sleep 3600; done"]

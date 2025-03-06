@@ -11,7 +11,9 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	watchv1alpha1 "github.com/bob-yamong/gomumu/operator/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,10 +31,12 @@ type PodDetailReconciler struct {
 
 func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := log.FromContext(ctx)
+	logger.Info("Starting reconciliation", "namespace", req.Namespace, "name", req.Name)
 
 	var pod corev1.Pod
 	if err := r.Get(ctx, req.NamespacedName, &pod); err != nil {
 		if errors.IsNotFound(err) {
+			logger.Info("Pod not found, checking if CR needs to be deleted", "namespace", req.Namespace, "name", req.Name)
 			crName := req.Namespace + "--" + req.Name
 			var existingCR watchv1alpha1.PodDetail
 			crKey := types.NamespacedName{
@@ -49,12 +53,20 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
+	logger.Info("Pod found", "podIP", pod.Status.PodIP, "phase", pod.Status.Phase)
+
+	if pod.Status.PodIP == "" {
+		logger.Info("Pod IP not yet assigned, requeueing", "name", pod.Name)
+		return ctrl.Result{RequeueAfter: time.Second * 5}, nil
+	}
+
 	containers := make([]watchv1alpha1.ContainerInfo, 0, len(pod.Status.ContainerStatuses))
 	for _, cs := range pod.Status.ContainerStatuses {
 		containers = append(containers, watchv1alpha1.ContainerInfo{
 			ContainerName: cs.Name,
 			ContainerID:   cs.ContainerID,
 		})
+		logger.V(1).Info("Container status", "name", cs.Name, "id", cs.ContainerID, "ready", cs.Ready)
 	}
 
 	crName := pod.Namespace + "--" + pod.Name
@@ -64,8 +76,10 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		Name:      crName,
 		Namespace: "default",
 	}, &podDetail)
+	updated := false
 
 	if err != nil && errors.IsNotFound(err) {
+		logger.Info("Creating new PodDetail CR", "name", crName, "podIP", pod.Status.PodIP)
 		podDetail = watchv1alpha1.PodDetail{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      crName,
@@ -77,12 +91,17 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 				Containers: containers,
 				Namespace:  pod.Namespace,
 				Labels:     pod.Labels,
+				PodIP:      pod.Status.PodIP,
 			},
 			Status: watchv1alpha1.PodDetailStatus{
 				LastUpdateTime: &metav1.Time{Time: time.Now()},
 			},
 		}
 		if createErr := r.Create(ctx, &podDetail); createErr != nil {
+			if errors.IsAlreadyExists(createErr) {
+				logger.Info("PodDetail CR already exists, will update in next reconciliation", "CRName", crName)
+				return ctrl.Result{Requeue: true}, nil
+			}
 			logger.Error(createErr, "Failed to create PodDetail CR")
 			return ctrl.Result{}, createErr
 		}
@@ -91,9 +110,9 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	} else if err != nil {
 		return ctrl.Result{}, err
 	} else {
-		updated := false
-
+		logger.Info("Updating existing PodDetail CR", "name", crName, "currentPodIP", podDetail.Spec.PodIP, "newPodIP", pod.Status.PodIP)
 		if podDetail.Spec.NodeName != pod.Spec.NodeName {
+			logger.Info("NodeName changed", "old", podDetail.Spec.NodeName, "new", pod.Spec.NodeName)
 			podDetail.Spec.NodeName = pod.Spec.NodeName
 			updated = true
 		}
@@ -109,15 +128,21 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			podDetail.Spec.Labels = pod.Labels
 			updated = true
 		}
-
-		if updated {
-			podDetail.Status.LastUpdateTime = &metav1.Time{Time: time.Now()}
-			if updateErr := r.Update(ctx, &podDetail); updateErr != nil {
-				logger.Error(updateErr, "Failed to update PodDetail CR")
-				return ctrl.Result{}, updateErr
-			}
-			logger.Info("PodDetail CR updated", "CRName", crName)
+		if podDetail.Spec.PodIP != pod.Status.PodIP {
+			logger.Info("Updating PodIP", "old", podDetail.Spec.PodIP, "new", pod.Status.PodIP)
+			podDetail.Spec.PodIP = pod.Status.PodIP
+			updated = true
 		}
+	}
+
+	if updated {
+		logger.Info("Updating PodDetail CR with changes", "name", crName)
+		podDetail.Status.LastUpdateTime = &metav1.Time{Time: time.Now()}
+		if updateErr := r.Update(ctx, &podDetail); updateErr != nil {
+			logger.Error(updateErr, "Failed to update PodDetail CR")
+			return ctrl.Result{}, updateErr
+		}
+		logger.Info("PodDetail CR updated", "CRName", crName)
 	}
 
 	return ctrl.Result{}, nil
@@ -126,6 +151,47 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 func (r *PodDetailReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&corev1.Pod{}).
-		Owns(&watchv1alpha1.PodDetail{}).
+		WithEventFilter(predicate.Funcs{
+			UpdateFunc: func(e event.UpdateEvent) bool {
+				oldPod, ok1 := e.ObjectOld.(*corev1.Pod)
+				newPod, ok2 := e.ObjectNew.(*corev1.Pod)
+				logger := log.FromContext(context.Background())
+
+				if !ok1 || !ok2 {
+					logger.Info("Pod type assertion failed")
+					return true
+				}
+
+				logger.V(1).Info("Pod update event",
+					"name", newPod.Name,
+					"oldIP", oldPod.Status.PodIP,
+					"newIP", newPod.Status.PodIP,
+					"oldPhase", oldPod.Status.Phase,
+					"newPhase", newPod.Status.Phase)
+
+				if oldPod.Status.PodIP != newPod.Status.PodIP {
+					return true
+				}
+				if oldPod.Status.Phase != newPod.Status.Phase {
+					return true
+				}
+				if !reflect.DeepEqual(oldPod.Labels, newPod.Labels) {
+					return true
+				}
+				if len(oldPod.Status.ContainerStatuses) != len(newPod.Status.ContainerStatuses) {
+					return true
+				}
+
+				oldContainerIDs := make(map[string]string)
+				newContainerIDs := make(map[string]string)
+				for _, cs := range oldPod.Status.ContainerStatuses {
+					oldContainerIDs[cs.Name] = cs.ContainerID
+				}
+				for _, cs := range newPod.Status.ContainerStatuses {
+					newContainerIDs[cs.Name] = cs.ContainerID
+				}
+				return !reflect.DeepEqual(oldContainerIDs, newContainerIDs)
+			},
+		}).
 		Complete(r)
 }

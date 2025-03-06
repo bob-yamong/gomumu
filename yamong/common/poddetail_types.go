@@ -9,8 +9,8 @@ type ContainerInfo struct {
 	ContainerID   string `json:"containerID,omitempty"`
 
 	PIDNamespace   string `json:"pidNamespace,omitempty"`
-    MountNamespace string `json:"mountNamespace,omitempty"`
-    CgroupID       string `json:"cgroupID,omitempty"`
+	MountNamespace string `json:"mountNamespace,omitempty"`
+	CgroupID       string `json:"cgroupID,omitempty"`
 }
 
 type PodDetailSpec struct {
@@ -19,6 +19,7 @@ type PodDetailSpec struct {
 	Containers []ContainerInfo   `json:"containers,omitempty"`
 	Namespace  string            `json:"namespace,omitempty"`
 	Labels     map[string]string `json:"labels,omitempty"`
+	PodIP      string            `json:"podIP,omitempty"`
 }
 
 type PodDetailStatus struct {
