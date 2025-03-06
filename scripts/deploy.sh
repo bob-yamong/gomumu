@@ -3,7 +3,7 @@
 set -e
 
 OPERATOR_IMG="registry.yamong.dev/gomumu-operator:dev"
-APP_IMG="registry.yamong.dev/gomumu:network_kafka"
+APP_IMG="registry.yamong.dev/gomumu:ChangeIsOutgoing"
 
 handle_error() {
     echo "Error: $1"
