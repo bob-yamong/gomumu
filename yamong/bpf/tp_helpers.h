@@ -124,8 +124,10 @@ static inline int process_packet(void *ctx) {
         return 0;
     }
 
-    // skb->skb_iif 값을 기반으로 is_outgoing 판별
-    bool is_outbound = (BPF_CORE_READ(skb, skb_iif) == 0);
+    // 패킷 방향 판별 (is_outgoing)
+    struct net_device *dev = BPF_CORE_READ(skb, dev);
+    int ifindex = dev ? BPF_CORE_READ(dev, ifindex) : 0;
+    bool is_outbound = (ifindex == 0); // 기본적인 아웃바운드 판단
 
     __u16 eth_protocol = bpf_ntohs(BPF_CORE_READ(skb, protocol));
     __u16 network_header = BPF_CORE_READ(skb, network_header);
@@ -148,7 +150,7 @@ static inline int process_packet(void *ctx) {
     __u16 l4_offset = 0;
 
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
-    bpf_printk("network_bpf init: is_outgoing=%d", is_outbound);
+    bpf_printk("network_bpf init: is_outgoing=%d, ifindex=%d", is_outbound, ifindex);
     
     struct current_task ct = init_context(0, task);
     struct event_t *e = ring_buffer(ct);
@@ -205,7 +207,6 @@ static inline int process_packet(void *ctx) {
         e->dst_port = dst_port;
 
         bpf_printk("network_bpf: TCP detected");
-        bpf_printk("network_bpf: src_ip=%pI4, dst_ip=%pI4", &src_ip, &dst_ip);
         bpf_printk("network_bpf: src_port=%d, dst_port=%d", src_port, dst_port);
     } 
     else if (protocol == IPPROTO_UDP) {
@@ -223,7 +224,6 @@ static inline int process_packet(void *ctx) {
         e->dst_port = dst_port;
 
         bpf_printk("network_bpf: UDP detected");
-        bpf_printk("network_bpf: src_ip=%pI4, dst_ip=%pI4", &src_ip, &dst_ip);
         bpf_printk("network_bpf: src_port=%d, dst_port=%d", src_port, dst_port);
     } 
     else if (protocol == IPPROTO_ICMP || protocol == IPPROTO_ICMPV6) {
@@ -234,9 +234,17 @@ static inline int process_packet(void *ctx) {
             return 0;
         }
 
+        e->icmp_type = icmp.type;
+        e->icmp_code = icmp.code;
+
         bpf_printk("network_bpf: ICMP detected");
         bpf_printk("network_bpf: src_ip=%pI4, dst_ip=%pI4", &src_ip, &dst_ip);
         bpf_printk("network_bpf: type=%d, code=%d", icmp.type, icmp.code);
+
+        // ICMP 응답 감지 (Echo Reply)
+        if (icmp.type == 0) {
+            bpf_printk("network_bpf: ICMP Echo Reply detected");
+        }
     }
 
     bpf_ringbuf_submit(e, 0);
