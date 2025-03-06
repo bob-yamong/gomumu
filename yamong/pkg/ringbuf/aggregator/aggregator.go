@@ -27,46 +27,106 @@ func StartLSMAggregator(lsmEvents <-chan []byte, concurrency int) {
     }
 }
 
-// aggregatorWorker: ringbuf에서 받은 []byte → parseEvent → batch 처리
-func tpAggregatorWorker(
-    workerID int,
-    events <-chan []byte,
-    batchSize int,
-    interval time.Duration,
-) {
-    ticker := time.NewTicker(interval)
-    defer ticker.Stop()
+var kafkaProducer *kafka.KafkaProducer
 
-    batch := make([]model.TPEvent, 0, batchSize)
-
-    for {
-        select {
-        case data, ok := <-events:
-            if !ok {
-                // 채널 닫혔으면 남은 batch flush 후 종료
-                flushTPBatch(workerID, batch)
-                return
-            }
-            evt, err := model.ParseTPEvent(data)
-            if err != nil {
-                log.Printf("[TP Worker %d] parse error: %v", workerID, err)
-                continue
-            }
-            batch = append(batch, evt)
-
-            if len(batch) >= batchSize {
-                flushTPBatch(workerID, batch)
-                batch = make([]model.TPEvent, 0, batchSize)
-            }
-
-        case <-ticker.C:
-            // 주기적으로 flush
-            if len(batch) > 0 {
-                flushTPBatch(workerID, batch)
-                batch = make([]model.TPEvent, 0, batchSize)
-            }
-        }
+func InitKafkaProducer(brokers string) error {
+    p, err := kafka.NewKafkaProducer(brokers)
+    if err != nil {
+        return err
     }
+    kafkaProducer = p
+    return nil
+}
+
+func CloseKafkaProducer() {
+    if kafkaProducer != nil {
+        kafkaProducer.Close()
+    }
+}
+
+func tpAggregatorWorker(
+	workerID int,
+	events <-chan []byte,
+	batchSize int,
+	interval time.Duration,
+) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	tpBatch := make([]model.TPEvent, 0, batchSize)
+	networkBatch := make([]model.NetworkEvent, 0, batchSize)
+
+	for {
+		select {
+		case data, ok := <-events:
+			if !ok {
+				// Flush remaining events before exiting.
+				flushTPBatch(workerID, tpBatch)
+				flushNetworkBatch(workerID, networkBatch)
+				return
+			}
+			// Parse the raw TP event.
+			rawEvt, err := model.ParseTPEvent(data) // returns a RawTPEvent
+			if err != nil {
+				log.Printf("[TP Worker %d] parse error: %v", workerID, err)
+				continue
+			}
+
+			if rawEvt.IsNetworkEvent != 0 {
+				networkEvt := rawEvt.ToNetworkEvent()
+				networkBatch = append(networkBatch, networkEvt)
+				if len(networkBatch) >= batchSize {
+					flushNetworkBatch(workerID, networkBatch)
+					networkBatch = make([]model.NetworkEvent, 0, batchSize)
+				}
+			} else {
+				tpEvt := rawEvt.ToTPEvent()
+				tpBatch = append(tpBatch, tpEvt)
+				if len(tpBatch) >= batchSize {
+					flushTPBatch(workerID, tpBatch)
+					tpBatch = make([]model.TPEvent, 0, batchSize)
+				}
+			}
+
+		case <-ticker.C:
+			if len(tpBatch) > 0 {
+				flushTPBatch(workerID, tpBatch)
+				tpBatch = make([]model.TPEvent, 0, batchSize)
+			}
+			if len(networkBatch) > 0 {
+				flushNetworkBatch(workerID, networkBatch)
+				networkBatch = make([]model.NetworkEvent, 0, batchSize)
+			}
+		}
+	}
+}
+
+// flushTPBatch sends a batch of TP events to the "tp_topic".
+func flushTPBatch(workerID int, batch []model.TPEvent) {
+	if len(batch) == 0 {
+		return
+	}
+	if kafkaProducer != nil {
+		err := kafkaProducer.SendBatchTP(batch, "tp_topic")
+		if err != nil {
+			log.Printf("[TP Worker %d] Kafka send error: %v", workerID, err)
+		}
+	}
+	log.Printf("[TP Worker %d] flush batch: %d TP events", workerID, len(batch))
+}
+
+// flushNetworkBatch sends a batch of Network events to the "network_topic".
+func flushNetworkBatch(workerID int, batch []model.NetworkEvent) {
+	if len(batch) == 0 {
+		return
+	}
+	if kafkaProducer != nil {
+		err := kafkaProducer.SendBatchNetwork(batch, "network_topic")
+		if err != nil {
+			log.Printf("[TP Worker %d] Kafka send error (network): %v", workerID, err)
+		}
+	}
+	log.Printf("[TP Worker %d] flush batch: %d Network events", workerID, len(batch))
 }
 
 func lsmAggregatorWorker(
@@ -108,40 +168,6 @@ func lsmAggregatorWorker(
             }
         }
     }
-}
-
-var kafkaProducer *kafka.KafkaProducer
-
-func InitKafkaProducer(brokers string) error {
-    p, err := kafka.NewKafkaProducer(brokers)
-    if err != nil {
-        return err
-    }
-    kafkaProducer = p
-    return nil
-}
-
-func CloseKafkaProducer() {
-    if kafkaProducer != nil {
-        kafkaProducer.Close()
-    }
-}
-
-// flushTPBatch에서 Kafka로 전송
-func flushTPBatch(workerID int, batch []model.TPEvent) {
-    if len(batch) == 0 {
-        return
-    }
-
-    // Kafka 전송
-    if kafkaProducer != nil {
-        err := kafkaProducer.SendBatchTP(batch, "tp_topic")
-        if err != nil {
-            log.Printf("[TP Worker %d] Kafka send error: %v", workerID, err)
-        }
-    }
-
-    log.Printf("[TP Worker %d] flush batch: %d events", workerID, len(batch))
 }
 
 func flushLSMBatch(workerID int, batch []model.LSMEvent) {

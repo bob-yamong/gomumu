@@ -3,7 +3,7 @@
 set -e
 
 OPERATOR_IMG="registry.yamong.dev/gomumu-operator:dev"
-APP_IMG="registry.yamong.dev/gomumu:dev"
+APP_IMG="registry.yamong.dev/gomumu:network_kafka"
 
 handle_error() {
     echo "Error: $1"
@@ -71,6 +71,10 @@ make clean
 
 echo "Building and deploying operator..."
 cd operator || handle_error "Failed to change directory to operator"
+
+if ! make undeploy; then
+    handle_error "Failed to undeploy operator"
+fi
 
 if ! make manifests; then
     handle_error "Failed to generate manifests"

@@ -18,4 +18,18 @@ spec:
         process: []
       tracepointPolicy:
         syscalls: ["openat"]
-      networkPolicy: []
+      networkPolicy:
+        - protocol: "tcp"
+          src_ip: "10.1.191.172"
+          dst_ip: "1.1.1.1"
+          src_port: 0
+          dst_port: 0
+          packet_size_limit: 1500
+          outgoing: 1
+        - protocol: "udp"
+          src_ip: "10.1.191.172"
+          dst_ip: "1.1.1.1"
+          src_port: 0
+          dst_port: 0
+          packet_size_limit: 512
+          outgoing: 1

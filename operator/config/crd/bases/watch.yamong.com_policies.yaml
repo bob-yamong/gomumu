@@ -123,6 +123,34 @@ spec:
                       - network
                       - process
                       type: object
+                    networkPolicy:
+                      items:
+                        description: NetworkPolicy defines network policy configuration
+                        properties:
+                          dst_ip:
+                            type: string
+                          dst_port:
+                            type: integer
+                          outgoing:
+                            type: integer
+                          packet_size_limit:
+                            type: integer
+                          protocol:
+                            type: string
+                          src_ip:
+                            type: string
+                          src_port:
+                            type: integer
+                        required:
+                        - dst_ip
+                        - dst_port
+                        - outgoing
+                        - packet_size_limit
+                        - protocol
+                        - src_ip
+                        - src_port
+                        type: object
+                      type: array
                     tracepointPolicy:
                       description: TracepointPolicy defines tracepoint policy configuration
                       properties:
@@ -135,6 +163,7 @@ spec:
                       type: object
                   required:
                   - lsmPolicies
+                  - networkPolicy
                   - tracepointPolicy
                   type: object
                 type: array
