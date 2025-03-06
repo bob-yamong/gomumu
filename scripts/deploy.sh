@@ -72,6 +72,10 @@ make clean
 echo "Building and deploying operator..."
 cd operator || handle_error "Failed to change directory to operator"
 
+if ! make undeploy; then
+    handle_error "Failed to undeploy operator"
+fi
+
 if ! make manifests; then
     handle_error "Failed to generate manifests"
 fi
