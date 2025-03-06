@@ -12,7 +12,7 @@ spec:
     - lsmPolicies:
         file:
           - path: "/etc/passwd"
-            flags: ["read", "write", "append", "audit"]
+            flags: ["read", "write", "append"]
             uid: []
         network: []
         process: []
