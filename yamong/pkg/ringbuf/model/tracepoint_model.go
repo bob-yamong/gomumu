@@ -259,8 +259,8 @@ func (e NetworkEvent) ToStringified() NetworkEventStr {
 	ns.AddrFamily = e.AddrFamily
 	ns.Ipv6Addr = string(bytes.Trim(e.Ipv6Addr[:], "\x00"))
 	ns.Protocol = e.Protocol
-	ns.MacSrc = string(bytes.Trim(e.MacSrc[:], "\x00"))
-	ns.MacDst = string(bytes.Trim(e.MacDst[:], "\x00"))
+	ns.MacSrc = net.HardwareAddr(e.MacSrc[:]).String()
+	ns.MacDst = net.HardwareAddr(e.MacDst[:]).String()
 	ns.IsOutgoing = e.IsOutgoing
 	return ns
 }
