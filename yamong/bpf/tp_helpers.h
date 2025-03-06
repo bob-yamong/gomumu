@@ -118,7 +118,7 @@ static __always_inline struct event_t *ring_buffer(struct current_task ct) {
 
 static inline int process_packet(void *ctx) {
     struct sk_buff *skb = (struct sk_buff *)BPF_CORE_READ(((struct trace_event_raw_net_dev_xmit *)ctx), skbaddr);
-
+    
     if (!skb) {
         bpf_printk("network_bpf: skb is NULL");
         return 0;
@@ -127,8 +127,7 @@ static inline int process_packet(void *ctx) {
     // 패킷 방향 판별 (is_outgoing)
     struct net_device *dev = BPF_CORE_READ(skb, dev);
     int ifindex = dev ? BPF_CORE_READ(dev, ifindex) : 0;
-    bool is_outbound = (ifindex == 0); // 기본적인 아웃바운드 판단
-
+    
     __u16 eth_protocol = bpf_ntohs(BPF_CORE_READ(skb, protocol));
     __u16 network_header = BPF_CORE_READ(skb, network_header);
     unsigned char *head = BPF_CORE_READ(skb, head);
@@ -150,7 +149,6 @@ static inline int process_packet(void *ctx) {
     __u16 l4_offset = 0;
 
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
-    bpf_printk("network_bpf init: is_outgoing=%d, ifindex=%d", is_outbound, ifindex);
     
     struct current_task ct = init_context(0, task);
     struct event_t *e = ring_buffer(ct);
@@ -160,16 +158,9 @@ static inline int process_packet(void *ctx) {
     }
 
     e->is_network_event = true;
-    e->is_outgoing = is_outbound ? 1 : 0;  // 1이면 Outbound, 0이면 Inbound
-
-    // MAC 주소 처리
-    bpf_probe_read_kernel(&e->mac_src, sizeof(e->mac_src), eth.h_source);
-    bpf_probe_read_kernel(&e->mac_dst, sizeof(e->mac_dst), eth.h_dest);
-    bpf_printk("network_bpf: src_mac=%pM, dst_mac=%pM", e->mac_src, e->mac_dst);
-
+    
     // 패킷 크기 처리
     e->packet_size = BPF_CORE_READ(skb, len);
-    bpf_printk("network_bpf: packet_size=%d", e->packet_size);
 
     if (eth_protocol == ETH_P_IP) {
         struct iphdr ip;
@@ -187,10 +178,18 @@ static inline int process_packet(void *ctx) {
         e->src_ip = src_ip;
         e->dst_ip = dst_ip;
         e->protocol = protocol;
-
-        bpf_printk("network_bpf: IPv4 packet detected");
-        bpf_printk("network_bpf: src_ip=%pI4, dst_ip=%pI4", &src_ip, &dst_ip);
     }
+
+    // 📌 **Outbound 판별 개선**
+    bool is_outbound = (ifindex == 0);
+    if (src_ip == MY_INTERNAL_IP) {
+        is_outbound = true;
+    } else if (dst_ip == MY_INTERNAL_IP) {
+        is_outbound = false;
+    }
+
+    e->is_outgoing = is_outbound ? 1 : 0;
+    bpf_printk("network_bpf init: is_outgoing=%d, ifindex=%d, src_ip=%pI4, dst_ip=%pI4", is_outbound, ifindex, &src_ip, &dst_ip);
 
     if (protocol == IPPROTO_TCP) {
         struct tcphdr tcp;
@@ -206,8 +205,7 @@ static inline int process_packet(void *ctx) {
         e->src_port = src_port;
         e->dst_port = dst_port;
 
-        bpf_printk("network_bpf: TCP detected");
-        bpf_printk("network_bpf: src_port=%d, dst_port=%d", src_port, dst_port);
+        bpf_printk("network_bpf: TCP detected, src_port=%d, dst_port=%d", src_port, dst_port);
     } 
     else if (protocol == IPPROTO_UDP) {
         struct udphdr udp;
@@ -223,8 +221,7 @@ static inline int process_packet(void *ctx) {
         e->src_port = src_port;
         e->dst_port = dst_port;
 
-        bpf_printk("network_bpf: UDP detected");
-        bpf_printk("network_bpf: src_port=%d, dst_port=%d", src_port, dst_port);
+        bpf_printk("network_bpf: UDP detected, src_port=%d, dst_port=%d", src_port, dst_port);
     } 
     else if (protocol == IPPROTO_ICMP || protocol == IPPROTO_ICMPV6) {
         struct icmphdr icmp;
@@ -237,11 +234,8 @@ static inline int process_packet(void *ctx) {
         e->icmp_type = icmp.type;
         e->icmp_code = icmp.code;
 
-        bpf_printk("network_bpf: ICMP detected");
-        bpf_printk("network_bpf: src_ip=%pI4, dst_ip=%pI4", &src_ip, &dst_ip);
-        bpf_printk("network_bpf: type=%d, code=%d", icmp.type, icmp.code);
-
-        // ICMP 응답 감지 (Echo Reply)
+        bpf_printk("network_bpf: ICMP detected, type=%d, code=%d", icmp.type, icmp.code);
+        
         if (icmp.type == 0) {
             bpf_printk("network_bpf: ICMP Echo Reply detected");
         }
@@ -250,5 +244,6 @@ static inline int process_packet(void *ctx) {
     bpf_ringbuf_submit(e, 0);
     return 0;
 }
+
 
 #endif
