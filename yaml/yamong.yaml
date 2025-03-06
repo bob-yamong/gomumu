@@ -20,7 +20,7 @@ spec:
         - name: regcred
       containers:
         - name: yamong
-          image: registry.yamong.dev/gomumu:network_kafka
+          image: registry.yamong.dev/gomumu:ChangeIsOutgoing
           imagePullPolicy: Always
           securityContext:
             privileged: true
