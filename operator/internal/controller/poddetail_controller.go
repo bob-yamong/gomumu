@@ -55,6 +55,11 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 
 	logger.Info("Pod found", "podIP", pod.Status.PodIP, "phase", pod.Status.Phase)
 
+	if pod.Status.PodIP == "" {
+		logger.Info("Pod IP not yet assigned, requeueing", "name", pod.Name)
+		return ctrl.Result{RequeueAfter: time.Second * 5}, nil
+	}
+
 	containers := make([]watchv1alpha1.ContainerInfo, 0, len(pod.Status.ContainerStatuses))
 	for _, cs := range pod.Status.ContainerStatuses {
 		containers = append(containers, watchv1alpha1.ContainerInfo{
@@ -74,7 +79,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	updated := false
 
 	if err != nil && errors.IsNotFound(err) {
-		logger.Info("Creating new PodDetail CR", "name", crName, "podIP", podDetail.Spec.PodIP)
+		logger.Info("Creating new PodDetail CR", "name", crName, "podIP", pod.Status.PodIP)
 		podDetail = watchv1alpha1.PodDetail{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      crName,
@@ -86,7 +91,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 				Containers: containers,
 				Namespace:  pod.Namespace,
 				Labels:     pod.Labels,
-				PodIP:      "0",
+				PodIP:      pod.Status.PodIP,
 			},
 			Status: watchv1alpha1.PodDetailStatus{
 				LastUpdateTime: &metav1.Time{Time: time.Now()},
@@ -123,7 +128,7 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			podDetail.Spec.Labels = pod.Labels
 			updated = true
 		}
-		if pod.Status.PodIP != "" {
+		if podDetail.Spec.PodIP != pod.Status.PodIP {
 			logger.Info("Updating PodIP", "old", podDetail.Spec.PodIP, "new", pod.Status.PodIP)
 			podDetail.Spec.PodIP = pod.Status.PodIP
 			updated = true
@@ -138,11 +143,6 @@ func (r *PodDetailReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			return ctrl.Result{}, updateErr
 		}
 		logger.Info("PodDetail CR updated", "CRName", crName)
-	}
-
-	if pod.Status.PodIP == "" {
-		logger.Info("Pod IP not yet assigned, requeueing", "name", pod.Name)
-		return ctrl.Result{RequeueAfter: time.Second * 5}, nil
 	}
 
 	return ctrl.Result{}, nil
@@ -169,13 +169,10 @@ func (r *PodDetailReconciler) SetupWithManager(mgr ctrl.Manager) error {
 					"oldPhase", oldPod.Status.Phase,
 					"newPhase", newPod.Status.Phase)
 
-				if oldPod.Status.PodIP != newPod.Status.PodIP || newPod.Status.PodIP != "" {
+				if oldPod.Status.PodIP != newPod.Status.PodIP {
 					return true
 				}
 				if oldPod.Status.Phase != newPod.Status.Phase {
-					return true
-				}
-				if newPod.Status.PodIP == "" && newPod.Status.Phase == corev1.PodRunning {
 					return true
 				}
 				if !reflect.DeepEqual(oldPod.Labels, newPod.Labels) {
