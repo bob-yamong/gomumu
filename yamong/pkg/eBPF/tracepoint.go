@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os/exec"
-	"strings"
 	"time"
 
 	_ "embed"
@@ -19,14 +17,17 @@ import (
 //go:embed build/tracepoint.bpf.o
 var tpBPFObjects []byte
 
-// eBPF 프로그램 내 map/prog에 매핑되는 구조체
+// tracepointObjects: eBPF 프로그램 내 map/prog에 매핑되는 구조체
 type tracepointObjects struct {
-	Rb               *ebpf.Map     `ebpf:"rb"`
-	SyscallMap       *ebpf.Map     `ebpf:"syscall_map"`
-	NetworkMap       *ebpf.Map     `ebpf:"network_map"`
-	SysEnter         *ebpf.Program `ebpf:"sys_enter"`
-	TCNetworkMonitor *ebpf.Program `ebpf:"tc_network_monitor"` //얘기 지금 문제가 있는 듯
+	Rb         *ebpf.Map     `ebpf:"rb"`
+	SyscallMap *ebpf.Map     `ebpf:"syscall_map"`
+	NetworkMap *ebpf.Map     `ebpf:"network_map"`
+	SysEnter   *ebpf.Program `ebpf:"sys_enter"`
+	NetDevXmit *ebpf.Program `ebpf:"trace_net_dev_xmit"`
+	// NetifRxSkb   *ebpf.Program `ebpf:"netif_receive_skb"` // 다른 길을 찾아야됨
 }
+
+
 
 // Close method to free all resources
 func (o *tracepointObjects) Close() error {
@@ -38,7 +39,7 @@ func (o *tracepointObjects) Close() error {
 			errs = append(errs, fmt.Errorf("syscall_map close: %w", err))
 		}
 	}
-	if o.NetworkMap != nil {
+	if o.NetworkMap != nil { 
 		if err := o.NetworkMap.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("network_map close: %w", err))
 		}
@@ -55,7 +56,8 @@ func (o *tracepointObjects) Close() error {
 		prog *ebpf.Program
 	}{
 		{"sys_enter", o.SysEnter},
-		{"tc_network_monitor", o.TCNetworkMonitor},
+		{"trace_net_dev_xmit", o.NetDevXmit}, 
+		// {"netif_receive_skb", o.NetifRxSkb},   
 	}
 
 	for _, p := range progs {
@@ -71,12 +73,13 @@ func (o *tracepointObjects) Close() error {
 }
 
 type TracepointManager struct {
-	objs     *tracepointObjects
-	link     link.Link       // tracepoint attach 결과
-	tcLinks  []link.Link     //  TC 필터 attach 결과 (Ingress + Egress 모두 관리)
-	ring     *ringbuf.Reader // ringbuf reader
-	events   chan []byte
-	quit     chan struct{}
+	objs   *tracepointObjects
+	link   link.Link       // tracepoint attach 결과
+	xmitlnk link.Link       // network tp attach 결과
+	// rxlnk   link.Link       // network tp attach 결과 (주석)
+	ring   *ringbuf.Reader // ringbuf reader
+	events chan []byte
+	quit   chan struct{}
 }
 
 func (m *TracepointManager) Objs() *tracepointObjects {
@@ -111,18 +114,30 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 		return nil, fmt.Errorf("failed to attach tracepoint: %w", err)
 	}
 
-	// 3-2) TC (Traffic Control) 필터 추가
-	if objs.TCNetworkMonitor.Type() != ebpf.SchedCLS {
-		return nil, fmt.Errorf("program is not SchedCLS (TC) type: %v", objs.TCNetworkMonitor.Type())
+	// 3-2) "net:net_dev_xmit" tracepoint에 attach
+	if objs.NetDevXmit.Type() != ebpf.TracePoint {
+		return nil, fmt.Errorf("program is not TracePoint type: %s", objs.NetDevXmit.Type())
 	}
 
-	tcLinks, err := AttachTCXFilters(objs.TCNetworkMonitor)
+	xmitlnk, err := link.Tracepoint("net", "net_dev_xmit", objs.NetDevXmit, nil)
 	if err != nil {
 		lnk.Close()
 		objs.Close()
-		return nil, fmt.Errorf("failed to attach TC filters: %w", err)
+		return nil, fmt.Errorf("failed to attach net_dev_xmit tracepoint: %w", err)
 	}
 
+	// 3-3 "netif_receive_skb" tracepoint에 attach
+	// if objs.NetifRxSkb.Type() != ebpf.TracePoint {
+	// 	 return nil, fmt.Errorf("program is not TracePoint type: %s", objs.NetifRxSkb.Type())
+	// }
+
+	// rxLink, err := link.Tracepoint("net", "netif_receive_skb", objs.NetifRxSkb, nil) // 주석 처리
+	// if err != nil {
+	// 	lnk.Close()
+	// 	xmitLink.Close()
+	// 	objs.Close()
+	// 	return nil, fmt.Errorf("failed to attach netif_receive_skb tracepoint: %w", err)
+	// }
 
 	// 4-1) 시스템 정책 초기화 (policy.go 쪽)
 	//if err := policy.InitDefaultTPPolicy(objs.SyscallMap); err != nil {
@@ -140,23 +155,22 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 	rbReader, err := ringbuf.NewReader(objs.Rb)
 	if err != nil {
 		lnk.Close()
-		for _, tc := range tcLinks {
-			tc.Close()
-		}
+		xmitlnk.Close()
+		// rxlnk.Close() 
 		objs.Close()
 		return nil, fmt.Errorf("ringbuf.NewReader: %w", err)
 	}
 
 	// 6) 매니저 생성
 	mgr := &TracepointManager{
-		objs:    &objs,
-		link:    lnk,
-		tcLinks: tcLinks,
-		ring:    rbReader,
-		events:  make(chan []byte, 1024),
-		quit:    make(chan struct{}),
+		objs:           &objs,
+		link:           lnk,
+		xmitlnk: 		xmitlnk,
+		// rxlnk:   		rxlnk,
+		ring:           rbReader,
+		events:         make(chan []byte, 1024),
+		quit:           make(chan struct{}),
 	}
-
 
 	// 별도 고루틴에서 ringbuf를 계속 읽기
 	go mgr.run()
@@ -191,62 +205,28 @@ func (m *TracepointManager) EventsChan() <-chan []byte {
 	return m.events
 }
 
-//  TC 필터 자동 추가 함수 (Ingress + Egress)
-func AttachTCXFilters(prog *ebpf.Program) ([]link.Link, error) {
-	var tcLinks []link.Link
-
-	//  clsact qdisc가 없으면 추가 (자동 확인)
-	existingQdisc, err := exec.Command("tc", "qdisc", "show", "dev", "eth0").Output()
-	if err != nil || !strings.Contains(string(existingQdisc), "clsact") {
-		err = exec.Command("tc", "qdisc", "add", "dev", "eth0", "clsact").Run()
-		if err != nil {
-			log.Printf("Warning: Failed to add clsact qdisc: %v", err)
-		}
-	}
-
-	//  Ingress 필터 추가
-	ingressLink, err := link.AttachTCX(link.TCXOptions{
-		Program: prog,
-		Attach:  ebpf.AttachTCXIngress, 
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to attach TC Ingress filter: %w", err)
-	}
-	tcLinks = append(tcLinks, ingressLink)
-
-	//  Egress 필터 추가
-	egressLink, err := link.AttachTCX(link.TCXOptions{
-		Program: prog,
-		Attach:  ebpf.AttachTCXEgress, 
-	})
-	if err != nil {
-		ingressLink.Close()
-		return nil, fmt.Errorf("failed to attach TC Egress filter: %w", err)
-	}
-	tcLinks = append(tcLinks, egressLink)
-
-		return tcLinks, nil
-	}
-
 func (m *TracepointManager) Close() error {
     // 1️) 고루틴 종료
     close(m.quit)
 
     var errs []error
 
-    // 2-1) 트레이스포인트 링크 해제
+    // 2) 트레이스포인트 링크 해제
     if m.link != nil {
         if err := m.link.Close(); err != nil {
             errs = append(errs, fmt.Errorf("failed to close link: %w", err))
         }
     }
-
-	// 2-2) TC 필터 해제
-	for _, tc := range m.tcLinks {
-		if err := tc.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("failed to close TC link: %w", err))
-		}
-	}
+    if m.xmitlnk != nil {
+        if err := m.xmitlnk.Close(); err != nil {
+            errs = append(errs, fmt.Errorf("failed to close net_dev_xmit link: %w", err))
+        }
+    }
+// if m.rxLink != nil { // 주석 처리
+// 	if err := m.rxLink.Close(); err != nil {
+// 		errs = append(errs, fmt.Errorf("failed to close netif_receive_skb link: %w", err))
+// 	}
+// }
 
 
     // 3) ringbuf 해제
