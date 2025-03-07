@@ -222,8 +222,8 @@ func (m *TracepointManager) Close() error {
             errs = append(errs, fmt.Errorf("failed to close net_dev_xmit link: %w", err))
         }
     }
-	if m.rxLink != nil { // 주석 처리
-		if err := m.rxLink.Close(); err != nil {
+	if m.rxlnk != nil { // 주석 처리
+		if err := m.rxlnk.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("failed to close netif_receive_skb link: %w", err))
 		}
 	}
