@@ -24,7 +24,7 @@ type tracepointObjects struct {
 	NetworkMap *ebpf.Map     `ebpf:"network_map"`
 	SysEnter   *ebpf.Program `ebpf:"sys_enter"`
 	NetDevXmit *ebpf.Program `ebpf:"trace_net_dev_xmit"`
-	// NetifRxSkb   *ebpf.Program `ebpf:"netif_receive_skb"` // 다른 길을 찾아야됨
+	NetifRxSkb   *ebpf.Program `ebpf:"netif_receive_skb"` // 다른 길을 찾아야됨
 }
 
 
@@ -57,7 +57,7 @@ func (o *tracepointObjects) Close() error {
 	}{
 		{"sys_enter", o.SysEnter},
 		{"trace_net_dev_xmit", o.NetDevXmit}, 
-		// {"netif_receive_skb", o.NetifRxSkb},   
+		{"netif_receive_skb", o.NetifRxSkb},   
 	}
 
 	for _, p := range progs {
@@ -76,7 +76,7 @@ type TracepointManager struct {
 	objs   *tracepointObjects
 	link   link.Link       // tracepoint attach 결과
 	xmitlnk link.Link       // network tp attach 결과
-	// rxlnk   link.Link       // network tp attach 결과 (주석)
+	rxlnk   link.Link       // network tp attach 결과 (주석)
 	ring   *ringbuf.Reader // ringbuf reader
 	events chan []byte
 	quit   chan struct{}
@@ -127,17 +127,17 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 	}
 
 	// 3-3 "netif_receive_skb" tracepoint에 attach
-	// if objs.NetifRxSkb.Type() != ebpf.TracePoint {
-	// 	 return nil, fmt.Errorf("program is not TracePoint type: %s", objs.NetifRxSkb.Type())
-	// }
+	if objs.NetifRxSkb.Type() != ebpf.TracePoint {
+	 	 return nil, fmt.Errorf("program is not TracePoint type: %s", objs.NetifRxSkb.Type())
+	}
 
-	// rxLink, err := link.Tracepoint("net", "netif_receive_skb", objs.NetifRxSkb, nil) // 주석 처리
-	// if err != nil {
-	// 	lnk.Close()
-	// 	xmitLink.Close()
-	// 	objs.Close()
-	// 	return nil, fmt.Errorf("failed to attach netif_receive_skb tracepoint: %w", err)
-	// }
+	rxlnk, err := link.Tracepoint("net", "netif_receive_skb", objs.NetifRxSkb, nil) // 주석 처리
+	if err != nil {
+	 	lnk.Close()
+	 	xmitlnk.Close()
+	 	objs.Close()
+	 	return nil, fmt.Errorf("failed to attach netif_receive_skb tracepoint: %w", err)
+	}
 
 	// 4-1) 시스템 정책 초기화 (policy.go 쪽)
 	//if err := policy.InitDefaultTPPolicy(objs.SyscallMap); err != nil {
@@ -156,7 +156,7 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 	if err != nil {
 		lnk.Close()
 		xmitlnk.Close()
-		// rxlnk.Close() 
+		rxlnk.Close() 
 		objs.Close()
 		return nil, fmt.Errorf("ringbuf.NewReader: %w", err)
 	}
@@ -166,7 +166,7 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 		objs:           &objs,
 		link:           lnk,
 		xmitlnk: 		xmitlnk,
-		// rxlnk:   		rxlnk,
+		rxlnk:   		rxlnk,
 		ring:           rbReader,
 		events:         make(chan []byte, 1024),
 		quit:           make(chan struct{}),
@@ -222,11 +222,11 @@ func (m *TracepointManager) Close() error {
             errs = append(errs, fmt.Errorf("failed to close net_dev_xmit link: %w", err))
         }
     }
-// if m.rxLink != nil { // 주석 처리
-// 	if err := m.rxLink.Close(); err != nil {
-// 		errs = append(errs, fmt.Errorf("failed to close netif_receive_skb link: %w", err))
-// 	}
-// }
+	if m.rxLink != nil { // 주석 처리
+		if err := m.rxLink.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("failed to close netif_receive_skb link: %w", err))
+		}
+	}
 
 
     // 3) ringbuf 해제
