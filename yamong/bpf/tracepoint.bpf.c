@@ -54,29 +54,26 @@ int sys_enter(struct trace_event_raw_sys_enter *ctx) {
 
 
 
-SEC("tracepoint/net/net_dev_xmit")
-int trace_net_dev_xmit(struct trace_event_raw_net_dev_xmit *ctx) {
+SEC("classifier")
+int tc_network_monitor(struct __sk_buff *skb) {
     struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 
     if (!should_monitor(task, POLICY_NETWORK)) {
-        return 0;
+        return TC_ACT_OK;
     }
 
-    bpf_printk("network_bpf 1");
+    struct policy_key key = {
+        .pid_ns_id = BPF_CORE_READ(task, nsproxy, pid_ns_for_children, ns.inum),
+        .mnt_ns_id = BPF_CORE_READ(task, nsproxy, mnt_ns, ns.inum)
+    };
 
-    return process_packet(ctx);
+    struct network_policy_value *policy = bpf_map_lookup_elem(&network_map, &key);
+    if (!policy) {
+        bpf_printk("network_bpf: No network policy found, skipping packet");
+        return TC_ACT_OK;
+    }
+
+    bpf_printk("network_bpf: Processing TC packet with policy");
+
+    return process_packet(skb);  // ✅ TC 기반 패킷 처리
 }
-
-//SEC("tracepoint/net/netif_receive_skb")
-//int trace_netif_receive_skb(struct trace_event_raw_net_dev_rx_verbose_template *ctx) {
-//    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
-
-//    if (!should_monitor(task, POLICY_NETWORK)) {
-//       return 0;
-//    }
-
-//    bpf_printk("network_bpf 2");
-
-//    return process_packet(ctx, false);
-//}
-
