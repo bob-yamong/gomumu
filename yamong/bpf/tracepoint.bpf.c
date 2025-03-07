@@ -75,6 +75,6 @@ int tc_network_monitor(struct __sk_buff *skb) {
 
     bpf_printk("network_bpf: Processing TC packet with policy");
 
-    return process_packet(skb);  // ✅ TC 기반 패킷 처리
+    return process_packet(skb);  // TC 기반 패킷 처리
 }
 
