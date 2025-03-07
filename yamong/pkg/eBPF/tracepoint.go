@@ -24,7 +24,7 @@ type tracepointObjects struct {
 	NetworkMap *ebpf.Map     `ebpf:"network_map"`
 	SysEnter   *ebpf.Program `ebpf:"sys_enter"`
 	NetDevXmit *ebpf.Program `ebpf:"trace_net_dev_xmit"`
-	NetifRxSkb   *ebpf.Program `ebpf:"netif_receive_skb"` // 다른 길을 찾아야됨
+	NetifRxSkb   *ebpf.Program `ebpf:"trace_netif_receive_skb"` // 다른 길을 찾아야됨
 }
 
 
@@ -57,7 +57,7 @@ func (o *tracepointObjects) Close() error {
 	}{
 		{"sys_enter", o.SysEnter},
 		{"trace_net_dev_xmit", o.NetDevXmit}, 
-		{"netif_receive_skb", o.NetifRxSkb},   
+		{"trace_netif_receive_skb", o.NetifRxSkb},   
 	}
 
 	for _, p := range progs {
@@ -126,17 +126,17 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 		return nil, fmt.Errorf("failed to attach net_dev_xmit tracepoint: %w", err)
 	}
 
-	// 3-3 "netif_receive_skb" tracepoint에 attach
+	// 3-3 "trace_netif_receive_skb" tracepoint에 attach
 	if objs.NetifRxSkb.Type() != ebpf.TracePoint {
 	 	 return nil, fmt.Errorf("program is not TracePoint type: %s", objs.NetifRxSkb.Type())
 	}
 
-	rxlnk, err := link.Tracepoint("net", "netif_receive_skb", objs.NetifRxSkb, nil) // 주석 처리
+	rxlnk, err := link.Tracepoint("net", "trace_netif_receive_skb", objs.NetifRxSkb, nil) // 주석 처리
 	if err != nil {
 	 	lnk.Close()
 	 	xmitlnk.Close()
 	 	objs.Close()
-	 	return nil, fmt.Errorf("failed to attach netif_receive_skb tracepoint: %w", err)
+	 	return nil, fmt.Errorf("failed to attach trace_netif_receive_skb tracepoint: %w", err)
 	}
 
 	// 4-1) 시스템 정책 초기화 (policy.go 쪽)
@@ -224,7 +224,7 @@ func (m *TracepointManager) Close() error {
     }
 	if m.rxlnk != nil { // 주석 처리
 		if err := m.rxlnk.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("failed to close netif_receive_skb link: %w", err))
+			errs = append(errs, fmt.Errorf("failed to close trace_netif_receive_skb link: %w", err))
 		}
 	}
 
