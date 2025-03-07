@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os/exec"
-	"string"
+	"strings"
 	"time"
 
 	_ "embed"
@@ -205,9 +205,9 @@ func AttachTCXFilters(prog *ebpf.Program) ([]link.Link, error) {
 	}
 
 	//  Ingress 필터 추가
-	ingressLink, err := link.AttachTCX(link.TCOptions{
-		Program:     prog,
-		AttachPoint: link.TCIngress,
+	ingressLink, err := link.AttachTCX(link.TCXOptions{
+		Program: prog,
+		Attach:  ebpf.AttachTCXIngress, 
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to attach TC Ingress filter: %w", err)
@@ -215,9 +215,9 @@ func AttachTCXFilters(prog *ebpf.Program) ([]link.Link, error) {
 	tcLinks = append(tcLinks, ingressLink)
 
 	//  Egress 필터 추가
-	egressLink, err := link.AttachTCX(link.TCOptions{
-		Program:     prog,
-		AttachPoint: link.TCEgress,
+	egressLink, err := link.AttachTCX(link.TCXOptions{
+		Program: prog,
+		Attach:  ebpf.AttachTCXEgress, 
 	})
 	if err != nil {
 		ingressLink.Close()
@@ -225,8 +225,8 @@ func AttachTCXFilters(prog *ebpf.Program) ([]link.Link, error) {
 	}
 	tcLinks = append(tcLinks, egressLink)
 
-	return tcLinks, nil
-}
+		return tcLinks, nil
+	}
 
 func (m *TracepointManager) Close() error {
     // 1️) 고루틴 종료
