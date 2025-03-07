@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os/exec"
+	"string"
 	"time"
 
 	_ "embed"
@@ -114,8 +115,8 @@ func NewTracepointManager(path string) (*TracepointManager, error) {
 	if objs.TCNetworkMonitor.Type() != ebpf.SchedCLS {
 		return nil, fmt.Errorf("program is not SchedCLS (TC) type: %v", objs.TCNetworkMonitor.Type())
 	}
-	
-	tcLinks, err := attachTCFilters(objs.TCNetworkMonitor)
+
+	tcLinks, err := AttachTCXFilters(objs.TCNetworkMonitor)
 	if err != nil {
 		lnk.Close()
 		objs.Close()
@@ -191,7 +192,7 @@ func (m *TracepointManager) EventsChan() <-chan []byte {
 }
 
 //  TC 필터 자동 추가 함수 (Ingress + Egress)
-func attachTCFilters(prog *ebpf.Program) ([]link.Link, error) {
+func AttachTCXFilters(prog *ebpf.Program) ([]link.Link, error) {
 	var tcLinks []link.Link
 
 	//  clsact qdisc가 없으면 추가 (자동 확인)
@@ -204,7 +205,7 @@ func attachTCFilters(prog *ebpf.Program) ([]link.Link, error) {
 	}
 
 	//  Ingress 필터 추가
-	ingressLink, err := link.AttachTC(link.TCOptions{
+	ingressLink, err := link.AttachTCX(link.TCOptions{
 		Program:     prog,
 		AttachPoint: link.TCIngress,
 	})
@@ -214,7 +215,7 @@ func attachTCFilters(prog *ebpf.Program) ([]link.Link, error) {
 	tcLinks = append(tcLinks, ingressLink)
 
 	//  Egress 필터 추가
-	egressLink, err := link.AttachTC(link.TCOptions{
+	egressLink, err := link.AttachTCX(link.TCOptions{
 		Program:     prog,
 		AttachPoint: link.TCEgress,
 	})
