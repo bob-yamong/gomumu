@@ -49,6 +49,13 @@ struct {
     __uint(max_entries, 1 << 24);
 } rb SEC(".maps");
 
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 1024);
+    __type(key, char[IFNAMSIZ]);
+    __type(value, int);
+} monitored_devices SEC(".maps");
+
 
 __u64 count = 0;
 
@@ -125,6 +132,25 @@ static inline int process_packet(void *ctx, bool is_outbound) {
         bpf_printk("network_bpf: skb is NULL");
         return 0;
     }
+    
+    // test code for monitoring veth device
+    struct net_device *dev = BPF_CORE_READ(skb, dev);
+    if (!dev) {
+        bpf_printk("network_bpf: skb->dev is NULL");
+        return 0;
+    }
+
+    char dev_name[IFNAMSIZ];
+    if (bpf_probe_read_str(dev_name, sizeof(dev_name), dev->name) < 0) {
+        bpf_printk("network_bpf: Failed to read device name");
+        return 0;
+    }
+
+    int *monitored = bpf_map_lookup_elem(&monitored_devices, dev_name);
+    if (!monitored) {
+        return 0; // not monitored
+    }
+
 
     __u16 eth_protocol = bpf_ntohs(BPF_CORE_READ(skb, protocol));
     __u16 network_header = BPF_CORE_READ(skb, network_header);
