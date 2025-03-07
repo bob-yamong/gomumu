@@ -25,7 +25,7 @@ type tracepointObjects struct {
 	SyscallMap       *ebpf.Map     `ebpf:"syscall_map"`
 	NetworkMap       *ebpf.Map     `ebpf:"network_map"`
 	SysEnter         *ebpf.Program `ebpf:"sys_enter"`
-	TCNetworkMonitor *ebpf.Program `ebpf:"tc_network_monitor"`
+	TCNetworkMonitor *ebpf.Program `ebpf:"tc_network_monitor"` //얘기 지금 문제가 있는 듯
 }
 
 // Close method to free all resources
