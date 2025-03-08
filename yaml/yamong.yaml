@@ -20,7 +20,7 @@ spec:
         - name: regcred
       containers:
         - name: yamong
-          image: registry.yamong.dev/gomumu:net_device
+          image: registry.yamong.dev/gomumu:network_device_monitor
           imagePullPolicy: Always
           securityContext:
             privileged: true

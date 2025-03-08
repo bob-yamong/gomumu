@@ -312,7 +312,7 @@ func GetCgroupInodeFromPid(pid uint32, cgroupBase string, procBase string) (uint
 // GetNamespaceIDs retrieves PID and Mount namespace IDs from a process
 func GetNamespaceIDs(pid uint32) (uint32, uint32, error) {
 	// Read PID namespace ID
-	pidNsPath := fmt.Sprintf("/proc/%d/ns/pid", pid)
+	pidNsPath := fmt.Sprintf("/host/proc/%d/ns/pid", pid)
 	pidNs, err := os.Readlink(pidNsPath)
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to read PID namespace: %v", err)
@@ -320,7 +320,7 @@ func GetNamespaceIDs(pid uint32) (uint32, uint32, error) {
 	pidNsID := parseNamespaceID(pidNs)
 
 	// Read Mount namespace ID
-	mntNsPath := fmt.Sprintf("/proc/%d/ns/mnt", pid)
+	mntNsPath := fmt.Sprintf("/host/proc/%d/ns/mnt", pid)
 	mntNs, err := os.Readlink(mntNsPath)
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to read Mount namespace: %v", err)

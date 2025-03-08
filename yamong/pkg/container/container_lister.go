@@ -34,8 +34,7 @@ func NewPodDetailLister(dynClient dynamic.Interface, nodeName string) (*PodDetai
 	lister := dynamiclister.New(informer.GetIndexer(), gvr)
 
 	// containerd 클라이언트 초기화
-	// containerdClient, err := containerd.New("/containerd/containerd.sock")
-	containerdClient, err := containerd.New("/var/snap/microk8s/common/run/containerd.sock")
+	containerdClient, err := containerd.New("/containerd/containerd.sock")
 	if err != nil {
 		return nil, fmt.Errorf("failed to create containerd client: %v", err)
 	}
