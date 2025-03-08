@@ -1,71 +1,74 @@
 package container
 
 import (
-    "context"
-    "fmt"
-    "log"
-    "os/exec"
-    "strings"
+	"context"
+	"fmt"
+	"log"
+	"os/exec"
+	"strings"
 
-    "github.com/cilium/ebpf"
+	"github.com/bob-yamong/gomumu/yamong/pkg/util"
+	"github.com/cilium/ebpf"
 )
 
-// getVethNameForIP는 podIP를 기반으로 호스트 인터페이스 이름을 찾습니다.
-func getVethNameForIP(podIP string) (string, error) {
-    cmd := exec.Command("ip", "addr", "show")
-    output, err := cmd.CombinedOutput()
-    if err != nil {
-        return "", fmt.Errorf("ip addr show 실행 실패: %v", err)
-    }
+const IFNAMSIZ = 16
 
-    lines := strings.Split(string(output), "\n")
-    for i, line := range lines {
-        if strings.Contains(line, ":") {
-            parts := strings.Fields(line)
-            if len(parts) >= 2 {
-                interfaceName := parts[1]
-                // 다음 줄에서 inet을 찾아 podIP와 매칭
-                for j := i + 1; j < len(lines); j++ {
-                    if strings.Contains(lines[j], "inet") {
-                        parts := strings.Fields(lines[j])
-                        if len(parts) >= 2 && parts[1] == podIP {
-                            return interfaceName, nil
-                        }
-                    } else if strings.Contains(lines[j], ":") {
-                        break
-                    }
-                }
-            }
-        }
-    }
-    return "", fmt.Errorf("IP %s에 대한 인터페이스를 찾지 못했습니다", podIP)
+func getVethNameForIP(podIP string) (string, error) {
+	cmd := exec.Command("ip", "route", "get", podIP)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("ip route get %s failed: %v", podIP, err)
+	}
+
+	lines := strings.Fields(string(output))
+	for i, line := range lines {
+		if line == "dev" {
+			if i+1 < len(lines) {
+				return lines[i+1], nil
+			}
+		}
+	}
+	return "", fmt.Errorf("interface for IP %s not found", podIP)
 }
 
-// updateNetworkMap은 현재 노드의 모든 파드의 veth 이름을 찾아 eBPF 맵을 업데이트합니다.
-func updateNetworkMap(ctx context.Context, lister *PodDetailLister, monitoredDevicesMap *ebpf.Map) error {
-    // 맵 초기화
-    err := monitoredDevicesMap.DeleteAll()
-    if err != nil {
-        return fmt.Errorf("eBPF 맵 초기화 실패: %v", err)
-    }
+// UpdateMonitoredDevicesMap는 monitored_devices 맵을 전부 비우고 최신 veth 목록을 등록합니다.
+func UpdateMonitoredDevicesMap(ctx context.Context, lister *PodDetailLister, monitoredDevicesMap *ebpf.Map) error {
+	// 1 맵 전체 삭제: FlushMapIFNAMSIZ() 사용
+	if err := util.FlushMapIFNAMSIZ(monitoredDevicesMap); err != nil {
+		return fmt.Errorf("failed to clear monitored_devices map: %v", err)
+	}
 
-    pods, err := lister.GetPodDetails()
-    if err != nil {
-        return fmt.Errorf("파드 세부 정보를 가져오지 못했습니다: %v", err)
-    }
+	// 2 모든 파드 정보 가져오기
+	pods, err := lister.GetPodDetails()
+	if err != nil {
+		return fmt.Errorf("failed to get pod details: %v", err)
+	}
 
-    for _, pod := range pods {
-        vethName, err := getVethNameForIP(pod.Spec.PodIP)
-        if err != nil {
-            log.Printf("%s 파드의 veth 이름을 가져오지 못했습니다: %v", pod.Spec.PodName, err)
-            continue
-        }
-        err = monitoredDevicesMap.Set([]byte(vethName), []byte{1})
-        if err != nil {
-            log.Printf("%s 파드의 모니터링 디바이스 설정 실패: %v", pod.Spec.PodName, err)
-            continue
-        }
-        log.Printf("%s 파드의 veth 이름 %s을 monitored_devices 맵에 추가했습니다", pod.Spec.PodName, vethName)
-    }
-    return nil
+	// 3 각 파드의 IP로 veth 이름 추출 후 맵에 등록
+	for _, pod := range pods {
+		vethName, err := getVethNameForIP(pod.Spec.PodIP)
+		if err != nil {
+			log.Printf("[monitored_devices] Skip pod %s: getVethNameForIP failed: %v",
+				pod.Spec.PodName, err)
+			continue
+		}
+		if vethName == "" {
+			continue
+		}
+
+		// key: IFNAMSIZ(16)바이트 크기의 바이트 슬라이스
+		key := make([]byte, IFNAMSIZ)
+		copy(key, vethName)
+
+		// value: 단순 존재 표기용으로 1 (int32)
+		var val int32 = 1
+
+		if err := monitoredDevicesMap.Update(key, val, 0); err != nil {
+			log.Printf("[monitored_devices] Failed to insert veth=%s: %v", vethName, err)
+			continue
+		}
+		log.Printf("[monitored_devices] Added veth=%s to monitored_devices map", vethName)
+	}
+
+	return nil
 }

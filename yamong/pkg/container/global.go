@@ -19,6 +19,8 @@ import (
 	"github.com/bob-yamong/gomumu/yamong/common"
 	"github.com/containerd/containerd"
 	"github.com/containerd/containerd/namespaces"
+
+	"github.com/cilium/ebpf"
 )
 
 var (
@@ -45,6 +47,25 @@ func GetGlobalInformer() cache.SharedIndexInformer {
 
 //====================================================================================
 
+var (
+	monitoredDevicesMap  *ebpf.Map
+	monitoredDevicesOnce sync.Once
+)
+
+// SetMonitoredDevicesMap: main.go 등에서 한 번만 세팅
+func SetMonitoredDevicesMap(m *ebpf.Map) {
+	monitoredDevicesOnce.Do(func() {
+		monitoredDevicesMap = m
+	})
+}
+
+// GetMonitoredDevicesMap: 다른 패키지에서 map 핸들을 가져옴
+func GetMonitoredDevicesMap() *ebpf.Map {
+	return monitoredDevicesMap
+}
+
+//====================================================================================
+
 func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *common.ContainerInfo) error {
 	log.Printf("Updating container info for: %s", container.ContainerName)
 
@@ -63,7 +84,8 @@ func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *co
 	log.Printf("  Got PID: %d", pid)
 
 	// PID namespace 읽기
-	pidNsPath := fmt.Sprintf("/host/proc/%d/ns/pid", pid)
+	// pidNsPath := fmt.Sprintf("/host/proc/%d/ns/pid", pid)
+	pidNsPath := fmt.Sprintf("/proc/%d/ns/pid", pid)
 	pidNs, err := os.Readlink(pidNsPath)
 	if err != nil {
 		log.Printf("  Failed to read PID namespace at %s: %v", pidNsPath, err)
@@ -73,7 +95,8 @@ func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *co
 	log.Printf("  Got PID namespace: %s", pidNs)
 
 	// Mount namespace 읽기
-	mntNsPath := fmt.Sprintf("/host/proc/%d/ns/mnt", pid)
+	// mntNsPath := fmt.Sprintf("/host/proc/%d/ns/mnt", pid)
+	mntNsPath := fmt.Sprintf("/proc/%d/ns/mnt", pid)
 	mntNs, err := os.Readlink(mntNsPath)
 	if err != nil {
 		log.Printf("  Failed to read mount namespace at %s: %v", mntNsPath, err)
@@ -83,7 +106,8 @@ func (l *PodDetailLister) updateContainerInfo(ctx context.Context, container *co
 	log.Printf("  Got mount namespace: %s", mntNs)
 
 	// Cgroup ID 가져오기
-	cgroupInode, err := GetCgroupInodeFromPid(pid, "/host/sys/fs/cgroup", "/host/proc")
+	// cgroupInode, err := GetCgroupInodeFromPid(pid, "/host/sys/fs/cgroup", "/host/proc")
+	cgroupInode, err := GetCgroupInodeFromPid(pid, "/sys/fs/cgroup", "/proc")
 	if err != nil {
 		log.Printf("  Failed to get cgroup ID: %v", err)
 		return fmt.Errorf("failed to get cgroup ID: %v", err)
@@ -238,8 +262,8 @@ func ParseCgroupFile(path string) (string, error) {
 	// 디렉토리 트래버설 공격방지지
 	cleanPath := filepath.Clean(path)
 	if strings.Contains(cleanPath, "..") {
-        return "", fmt.Errorf("invalid file path: %s", cleanPath)
-    }
+		return "", fmt.Errorf("invalid file path: %s", cleanPath)
+	}
 
 	f, err := os.Open(path)
 	if err != nil {

@@ -22,6 +22,25 @@ var (
 	lister     *container.PodDetailLister
 )
 
+// updateMonitoredDevices: 실제로 network_monitor.go에 있는 업데이트 함수를 호출
+func updateMonitoredDevices() {
+	mdMap := GetMonitoredDevicesMap()
+	if mdMap == nil {
+		log.Println("[policy_matcher] monitoredDevicesMap is nil - skip update")
+		return
+	}
+	lister := container.GetGlobalLister()
+	if lister == nil {
+		log.Println("[policy_matcher] GlobalLister is nil - skip update")
+		return
+	}
+
+	// 맵 갱신
+	if err := container.UpdateMonitoredDevicesMap(context.Background(), lister, mdMap); err != nil {
+		log.Printf("[policy_matcher] Failed to update monitored_devices: %v", err)
+	}
+}
+
 func InitPolicyMatching(n string) {
 	nodeName = n
 	matchStore = common.GetGlobalMatchStore()
@@ -85,6 +104,7 @@ func InitPolicyMatching(n string) {
 				return
 			}
 			matchPolicyToAllPods(pol)
+			updateMonitoredDevices() // 필요하다면 정책 변경에도 호출
 		},
 		UpdateFunc: func(oldObj, newObj interface{}) {
 			oldPol, err := convertToPolicy(oldObj)
@@ -97,6 +117,8 @@ func InitPolicyMatching(n string) {
 				log.Printf("Policy Update: convert new error: %v", err)
 				return
 			}
+
+			updateMonitoredDevices() // 필요하다면
 
 			// 이전 정책 제거 후 새로운 정책 매칭
 			matchStore.RemovePolicy(oldPol.Name)
