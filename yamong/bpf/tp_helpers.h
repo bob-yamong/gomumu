@@ -28,6 +28,10 @@
 #define IPPROTO_ICMPV6 58
 #endif
 
+#ifndef IFNAMSIZ
+#define IFNAMSIZ 16
+#endif
+
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);

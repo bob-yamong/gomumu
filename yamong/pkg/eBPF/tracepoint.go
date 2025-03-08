@@ -24,6 +24,7 @@ type tracepointObjects struct {
 	NetworkMap *ebpf.Map     `ebpf:"network_map"`
 	SysEnter   *ebpf.Program `ebpf:"sys_enter"`
 	NetDevXmit *ebpf.Program `ebpf:"trace_net_dev_xmit"`
+	MonitoredDevices *ebpf.Map `ebpf:"monitored_devices"`
 	// NetifRxSkb   *ebpf.Program `ebpf:"netif_receive_skb"` // 다른 길을 찾아야됨
 }
 

@@ -109,18 +109,6 @@ func main() {
 	// 8.Policy Matching 초기화 (feeder 전달)
 	policy.InitPolicyMatching(*nodeName)
 
-	// MatchStore 콜백 설정
-    matchStore := common.GetGlobalMatchStore()
-    matchStore.SetMatchChangedCallback(func(match *common.TargetPolicyMatch) {
-        ctx := context.Background()
-        lister := container.GetGlobalLister()
-        monitoredDevicesMap := tMgr.Objs().MonitoredDevices // TracepointManager에서 맵 가져오기
-        err := container.updateNetworkMap(ctx, lister, monitoredDevicesMap)
-        if err != nil {
-            log.Printf("네트워크 맵 업데이트 실패: %v", err)
-        }
-    })
-
 	// 9. Wait for Ctrl+C or SIGTERM
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
