@@ -62,7 +62,7 @@ int trace_net_dev_xmit(struct trace_event_raw_net_dev_xmit *ctx) {
     //     return 0;
     // }
 
-    bpf_printk("network_bpf 1");
+    // bpf_printk("network_bpf 1");
 
     return process_packet(ctx, true);
 }
@@ -75,7 +75,7 @@ int trace_netif_receive_skb(struct trace_event_raw_net_dev_rx_verbose_template *
     //     return 0;
     // }
 
-    bpf_printk("network_bpf 2");
+    // bpf_printk("network_bpf 2");
 
     return process_packet(ctx, false);
 }
