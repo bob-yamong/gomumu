@@ -24,7 +24,7 @@ var (
 )
 
 func main() {
-	// flag.Parse()
+	flag.Parse()
 
 	// 노드 이름 검증
 	// 데몬셋 manifest에 정의해주면 알아서 파싱해옴
