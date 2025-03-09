@@ -19,6 +19,8 @@ type TargetPolicyMatch struct {
 	PodName       string
 	ContainerName string
 	PodIP         string
+	PodNamespace  string
+	PodLabels     map[string]string
 }
 
 // 전역으로 사용할 매칭 정보 저장소
@@ -67,11 +69,11 @@ func (s *MatchStore) UpdateMatch(targetKey string, match *TargetPolicyMatch) {
 			PidNsID: match.PidNsID,
 			MntNsID: match.MntNsID,
 		}
-		util.UpdateNamespaceMapping(key, match.PodName, match.ContainerName, match.PodIP)
+		util.UpdateNamespaceMapping(key, match.PodName, match.ContainerName, match.PodIP, match.PodNamespace, match.PodLabels)
 
 		// Add debug logging for namespace mapping
-		log.Printf("Updated namespace mapping - Key: {%d, %d} -> %s/%s, PodIP: %s",
-			key.PidNsID, key.MntNsID, match.PodName, match.ContainerName, match.PodIP)
+		log.Printf("Updated namespace mapping - Key: {%d, %d} -> %s/%s, PodIP: %s, Namespace: %s",
+			key.PidNsID, key.MntNsID, match.PodName, match.ContainerName, match.PodIP, match.PodNamespace)
 
 		if s.onMatchChanged != nil {
 			s.onMatchChanged(match)
@@ -97,7 +99,7 @@ func (s *MatchStore) UpdateMatch(targetKey string, match *TargetPolicyMatch) {
 				PidNsID: match.PidNsID,
 				MntNsID: match.MntNsID,
 			}
-			util.UpdateNamespaceMapping(newKey, match.PodName, match.ContainerName, match.PodIP)
+			util.UpdateNamespaceMapping(newKey, match.PodName, match.ContainerName, match.PodIP, match.PodNamespace, match.PodLabels)
 		}
 
 		log.Printf("Match updated for target '%s':", targetKey)

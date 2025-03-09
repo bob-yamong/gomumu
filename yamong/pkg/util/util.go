@@ -12,6 +12,8 @@ type ReverseMapValue struct {
 	PodName       string
 	ContainerName string
 	PodIP         string
+	PodNamespace  string
+	PodLabels     map[string]string
 }
 
 // Reverse map to store container info by namespace IDs
@@ -35,11 +37,13 @@ func GetContainerInfo(pid, mntNS uint32) (ReverseMapValue, error) {
 }
 
 // UpdateNamespaceMapping updates the reverse mapping when container matching changes
-func UpdateNamespaceMapping(key PolicyKey, podName, containerName, podIP string) {
+func UpdateNamespaceMapping(key PolicyKey, podName, containerName, podIP string, podNamespace string, podLabels map[string]string) {
 	nsToContainerMap[key] = ReverseMapValue{
 		PodName:       podName,
 		ContainerName: containerName,
 		PodIP:         podIP,
+		PodNamespace:  podNamespace,
+		PodLabels:     podLabels,
 	}
 }
 
