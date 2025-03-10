@@ -2,9 +2,11 @@ package container
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"log"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/bob-yamong/gomumu/yamong/pkg/util"
@@ -13,62 +15,92 @@ import (
 
 const IFNAMSIZ = 16
 
+// getVethNameForIP: podIP를 통해 veth 인터페이스 이름을 가져옵니다.
 func getVethNameForIP(podIP string) (string, error) {
 	cmd := exec.Command("ip", "route", "get", podIP)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("ip route get %s failed: %v", podIP, err)
 	}
-
-	lines := strings.Fields(string(output))
-	for i, line := range lines {
-		if line == "dev" {
-			if i+1 < len(lines) {
-				return lines[i+1], nil
-			}
+	fields := strings.Fields(string(output))
+	for i, field := range fields {
+		if field == "dev" && i+1 < len(fields) {
+			return fields[i+1], nil
 		}
 	}
 	return "", fmt.Errorf("interface for IP %s not found", podIP)
 }
 
-// UpdateMonitoredDevicesMap는 monitored_devices 맵을 전부 비우고 최신 veth 목록을 등록합니다.
+// UpdateMonitoredDevicesMap는 monitored_devices(outer map: map-in-map 구조)를 전부 플러시하고,
+// 각 pod의 veth와 해당 pod 내 모든 컨테이너의 cgroupID를 inner map에 등록합니다.
 func UpdateMonitoredDevicesMap(ctx context.Context, lister *PodDetailLister, monitoredDevicesMap *ebpf.Map) error {
-	// 1 맵 전체 삭제: FlushMapIFNAMSIZ() 사용
-	if err := util.FlushMapIFNAMSIZ(monitoredDevicesMap); err != nil {
+	// map-in-map 전체 플러시
+	if err := util.FlushMapOfMaps(monitoredDevicesMap); err != nil {
 		return fmt.Errorf("failed to clear monitored_devices map: %v", err)
 	}
 
-	// 2 모든 파드 정보 가져오기
+	// 모든 파드 정보 가져오기
 	pods, err := lister.GetPodDetails()
 	if err != nil {
 		return fmt.Errorf("failed to get pod details: %v", err)
 	}
 
-	// 3 각 파드의 IP로 veth 이름 추출 후 맵에 등록
+	// 각 파드에 대해
 	for _, pod := range pods {
 		vethName, err := getVethNameForIP(pod.Spec.PodIP)
 		if err != nil {
-			log.Printf("[monitored_devices] Skip pod %s: getVethNameForIP failed: %v",
-				pod.Spec.PodName, err)
+			log.Printf("[monitored_devices] Skip pod %s: getVethNameForIP failed: %v", pod.Spec.PodName, err)
 			continue
 		}
 		if vethName == "" {
 			continue
 		}
 
-		// key: IFNAMSIZ(16)바이트 크기의 바이트 슬라이스
-		key := make([]byte, IFNAMSIZ)
-		copy(key, vethName)
+		// outer key: [16]byte 배열로 veth 이름
+		outerKey := make([]byte, IFNAMSIZ)
+		copy(outerKey, vethName)
 
-		// value: 단순 존재 표기용으로 1 (int32)
-		var val int32 = 1
-
-		if err := monitoredDevicesMap.Update(key, val, 0); err != nil {
-			log.Printf("[monitored_devices] Failed to insert veth=%s: %v", vethName, err)
+		// inner map 생성: key: uint64 (cgroupID), value: int32, 최대 64개 엔트리
+		innerMapSpec := &ebpf.MapSpec{
+			Type:       ebpf.Hash,
+			KeySize:    8,
+			ValueSize:  4,
+			MaxEntries: 64,
+		}
+		innerMap, err := ebpf.NewMap(innerMapSpec)
+		if err != nil {
+			log.Printf("[monitored_devices] Failed to create inner map for veth %s: %v", vethName, err)
 			continue
 		}
-		log.Printf("[monitored_devices] Added veth=%s to monitored_devices map", vethName)
-	}
 
+		// 각 컨테이너에 대해 inner map 업데이트
+		for _, container := range pod.Spec.Containers {
+			cgStr := container.CgroupID
+			cgID, err := strconv.ParseUint(cgStr, 10, 64)
+			if err != nil {
+				log.Printf("[monitored_devices] Skip container %s in pod %s: failed to parse cgroupID '%s': %v",
+					container.ContainerName, pod.Spec.PodName, cgStr, err)
+				continue
+			}
+			// inner key: 8바이트
+			var keyBuf [8]byte
+			binary.LittleEndian.PutUint64(keyBuf[:], cgID)
+			var val int32 = 1
+			if err := innerMap.Update(keyBuf[:], val, 0); err != nil {
+				log.Printf("[monitored_devices] Failed to insert cgroup %d for veth %s: %v", cgID, vethName, err)
+				continue
+			}
+			log.Printf("[monitored_devices] Added container %s (cgroup %d) for veth %s", container.ContainerName, cgID, vethName)
+		}
+
+		// outer map에 inner map FD 등록
+		if err := monitoredDevicesMap.Update(outerKey, innerMap.FD(), 0); err != nil {
+			log.Printf("[monitored_devices] Failed to update outer map for veth %s: %v", vethName, err)
+			innerMap.Close()
+			continue
+		}
+		log.Printf("[monitored_devices] Registered veth=%s with inner map", vethName)
+		innerMap.Close() // FD는 outer map에 복사되었으므로 여기서 닫습니다.
+	}
 	return nil
 }
