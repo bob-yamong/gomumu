@@ -15,9 +15,18 @@ jobs:
         id: get_version
         run: echo "::set-output name=version::${GITHUB_REF#refs/tags/}"
 
+      - name: Run setup scripts
+        run: |
+          bash ./scripts/setup/install-dependencies.sh
+          bash ./scripts/setup/install-docker.sh
+          
       - uses: actions/setup-go@v5
         with:
           go-version: '>=1.23.4'
+
+      - name: Build operator binary
+        working-directory: ./operator
+        run: make build
 
       - name: Select for zip
         run: |
