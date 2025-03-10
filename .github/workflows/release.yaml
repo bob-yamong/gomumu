@@ -10,6 +10,8 @@ jobs:
     runs-on: 
       - self-hosted
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
       # 버전 추출: 'refs/tags/v1.2.3'에서 'v1.2.3'만 추출
       - name: Set version variable
         id: get_version
