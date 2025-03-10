@@ -1,18 +1,37 @@
 package policy
 
 import (
-	"sync"
 	"log"
-	"k8s.io/client-go/tools/cache"
+	"sync"
+
 	"github.com/bob-yamong/gomumu/yamong/common"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/cache"
+
+	"github.com/cilium/ebpf"
 )
 
 var (
 	globalPolicyLister *PolicyLister
 	once               sync.Once
+
+	// monitoredDevicesMap을 전역으로 저장
+	monitoredDevicesMap *ebpf.Map
+	mdOnce              sync.Once
 )
+
+// SetMonitoredDevicesMap은 monitored_devices 맵 핸들을 저장합니다.
+func SetMonitoredDevicesMap(m *ebpf.Map) {
+	mdOnce.Do(func() {
+		monitoredDevicesMap = m
+	})
+}
+
+// GetMonitoredDevicesMap은 저장된 monitored_devices 맵 핸들을 반환합니다.
+func GetMonitoredDevicesMap() *ebpf.Map {
+	return monitoredDevicesMap
+}
 
 func GetGlobalPolicyLister() *PolicyLister {
 	return globalPolicyLister
@@ -107,4 +126,3 @@ func (l *PolicyLister) GetPolicyByNamespace(namespace, name string) (*common.Pol
 	}
 	return policy, nil
 }
-

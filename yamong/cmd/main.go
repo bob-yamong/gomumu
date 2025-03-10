@@ -8,8 +8,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	// Change if your actual module path differs:
-
 	"github.com/bob-yamong/gomumu/yamong/pkg/container"
 	"github.com/bob-yamong/gomumu/yamong/pkg/eBPF"
 	"github.com/bob-yamong/gomumu/yamong/pkg/policy"
@@ -17,6 +15,8 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 )
+
+// Change if your actual module path differs:
 
 var (
 	nodeName     = flag.String("nodeName", os.Getenv("NODE_NAME"), "Kubernetes node name")
@@ -87,6 +87,8 @@ func main() {
 	}
 	defer tMgr.Close()
 
+	policy.SetMonitoredDevicesMap(tMgr.Objs().MonitoredDevices)
+
 	// 4. Start aggregator for tracepoint events
 	tracepointChan := tMgr.EventsChan()             // <-chan ringbuf.Record (or []byte in older code)
 	aggregator.StartTPAggregator(tracepointChan, 2) // "2" as an example worker count
@@ -108,6 +110,8 @@ func main() {
 
 	// 8.Policy Matching 초기화 (feeder 전달)
 	policy.InitPolicyMatching(*nodeName)
+
+	policy.UpdateMonitoredDevices()
 
 	// 9. Wait for Ctrl+C or SIGTERM
 	sigChan := make(chan os.Signal, 1)

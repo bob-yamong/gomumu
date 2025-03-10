@@ -19,6 +19,8 @@ import (
 	"github.com/bob-yamong/gomumu/yamong/common"
 	"github.com/containerd/containerd"
 	"github.com/containerd/containerd/namespaces"
+
+	"github.com/cilium/ebpf"
 )
 
 var (
@@ -41,6 +43,25 @@ func GetGlobalInformer() cache.SharedIndexInformer {
 		return nil
 	}
 	return globalLister.Informer()
+}
+
+//====================================================================================
+
+var (
+	monitoredDevicesMap  *ebpf.Map
+	monitoredDevicesOnce sync.Once
+)
+
+// SetMonitoredDevicesMap: main.go 등에서 한 번만 세팅
+func SetMonitoredDevicesMap(m *ebpf.Map) {
+	monitoredDevicesOnce.Do(func() {
+		monitoredDevicesMap = m
+	})
+}
+
+// GetMonitoredDevicesMap: 다른 패키지에서 map 핸들을 가져옴
+func GetMonitoredDevicesMap() *ebpf.Map {
+	return monitoredDevicesMap
 }
 
 //====================================================================================
@@ -238,8 +259,8 @@ func ParseCgroupFile(path string) (string, error) {
 	// 디렉토리 트래버설 공격방지지
 	cleanPath := filepath.Clean(path)
 	if strings.Contains(cleanPath, "..") {
-        return "", fmt.Errorf("invalid file path: %s", cleanPath)
-    }
+		return "", fmt.Errorf("invalid file path: %s", cleanPath)
+	}
 
 	f, err := os.Open(path)
 	if err != nil {
@@ -291,7 +312,7 @@ func GetCgroupInodeFromPid(pid uint32, cgroupBase string, procBase string) (uint
 // GetNamespaceIDs retrieves PID and Mount namespace IDs from a process
 func GetNamespaceIDs(pid uint32) (uint32, uint32, error) {
 	// Read PID namespace ID
-	pidNsPath := fmt.Sprintf("/proc/%d/ns/pid", pid)
+	pidNsPath := fmt.Sprintf("/host/proc/%d/ns/pid", pid)
 	pidNs, err := os.Readlink(pidNsPath)
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to read PID namespace: %v", err)
@@ -299,7 +320,7 @@ func GetNamespaceIDs(pid uint32) (uint32, uint32, error) {
 	pidNsID := parseNamespaceID(pidNs)
 
 	// Read Mount namespace ID
-	mntNsPath := fmt.Sprintf("/proc/%d/ns/mnt", pid)
+	mntNsPath := fmt.Sprintf("/host/proc/%d/ns/mnt", pid)
 	mntNs, err := os.Readlink(mntNsPath)
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to read Mount namespace: %v", err)
