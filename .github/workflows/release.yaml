@@ -30,7 +30,7 @@ jobs:
 
       - name: Select for zip
         run: |
-          mkdir -p gomumu_config
+          mkdir -p gomumu_config/operator/
           cp -r operator/config gomumu_config/operator/config/
           cp -r yaml gomumu_config/yaml/
 
