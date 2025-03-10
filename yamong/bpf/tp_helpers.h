@@ -37,32 +37,32 @@
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 64);
-    __type(key, __u64);
-    __type(value, int);
+    __uint(key_size, sizeof(__u64));
+    __uint(value_size, sizeof(int));
 } inner_map_template SEC(".maps") = {};
 
-// monitored_devices outer map: key는 [16]byte (ethernet device name)
-// 값은 inner map FD를 저장하며, inner map 템플릿은 위 inner_map_template을 사용합니다.
+// monitored_devices outer map: key는 [IFNAMSIZ] 바이트 (ethernet device name)
+// 값은 inner map FD를 저장하며 inner map 템플릿은 inner_map_template을 사용합니다.
 struct {
     __uint(type, BPF_MAP_TYPE_HASH_OF_MAPS);
     __uint(max_entries, 1024);
-    __type(key, char[IFNAMSIZ]);
-    __type(value, int);
-    __uint(inner_map_fd, 0);
-} monitored_devices SEC(".maps") = {};
+    __uint(key_size, IFNAMSIZ);
+    __uint(value_size, sizeof(int));
+    __array(values, &inner_map_template);
+} monitored_devices SEC(".maps");
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 1024);
-    __type(key, struct policy_key);
-    __type(value, struct policy_value);
+    __uint(key_size, sizeof(struct policy_key));
+    __uint(value_size, sizeof(struct policy_value));
 } syscall_map SEC(".maps");
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 1024);
-    __type(key, struct policy_key);
-    __type(value, struct network_policy_value);
+    __uint(key_size, sizeof(struct policy_key));
+    __uint(value_size, sizeof(struct network_policy_value));
 } network_map SEC(".maps");
 
 struct {
@@ -125,7 +125,7 @@ static __always_inline struct event_t *ring_buffer(struct current_task ct) {
 }
 
 static inline int process_packet(void *ctx, bool is_outbound) {
-    struct sk_buff *skb = is_outbound 
+    struct sk_buff *skb = is_outbound
         ? (struct sk_buff *)BPF_CORE_READ(((struct trace_event_raw_net_dev_xmit *)ctx), skbaddr)
         : (struct sk_buff *)BPF_CORE_READ(((struct trace_event_raw_net_dev_rx_verbose_template *)ctx), skbaddr);
     if (!skb) {
@@ -133,20 +133,19 @@ static inline int process_packet(void *ctx, bool is_outbound) {
         return 0;
     }
     
-    // outer map key: ethernet device 이름
     char dev_name[IFNAMSIZ];
     if (bpf_probe_read_str(dev_name, sizeof(dev_name), BPF_CORE_READ(skb, dev)->name) < 0) {
         bpf_printk("network_bpf: Failed to read device name");
         return 0;
     }
     
-    // outer map lookup: get inner map pointer
+    // outer map lookup: get inner map pointer by veth name
     void *inner_map = bpf_map_lookup_elem(&monitored_devices, dev_name);
     if (!inner_map) {
         return 0; // 해당 veth는 모니터링 대상이 아님
     }
     
-    // 현재 컨텍스트의 cgroupID로 inner map lookup
+    // 현재 컨텍스트의 cgroupID를 inner map의 키로 사용
     __u64 cgroup = bpf_get_current_cgroup_id();
     int *monitored = bpf_map_lookup_elem(inner_map, &cgroup);
     if (!monitored) {
@@ -185,12 +184,10 @@ static inline int process_packet(void *ctx, bool is_outbound) {
     e_ptr->is_network_event = true;
     e_ptr->is_outgoing = is_outbound;
     
-    // MAC 주소 처리
     bpf_probe_read_kernel(&e_ptr->mac_src, sizeof(e_ptr->mac_src), eth.h_source);
     bpf_probe_read_kernel(&e_ptr->mac_dst, sizeof(e_ptr->mac_dst), eth.h_dest);
     bpf_printk("network_bpf: src_mac=%pM, dst_mac=%pM", e_ptr->mac_src, e_ptr->mac_dst);
     
-    // 패킷 크기 처리
     e_ptr->packet_size = BPF_CORE_READ(skb, len);
     bpf_printk("network_bpf: packet_size=%d", e_ptr->packet_size);
     
