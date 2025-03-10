@@ -48,7 +48,7 @@ struct {
     __uint(max_entries, 1024);
     __uint(key_size, IFNAMSIZ);
     __uint(value_size, sizeof(int));
-    __array(values, &inner_map_template);
+    __array(values, inner_map_template);
 } monitored_devices SEC(".maps");
 
 struct {
