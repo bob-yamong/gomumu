@@ -85,7 +85,7 @@ func UpdateMonitoredDevicesMap(ctx context.Context, lister *PodDetailLister, mon
 			// inner key: 8바이트
 			var keyBuf [8]byte
 			binary.LittleEndian.PutUint64(keyBuf[:], cgID)
-			var val int32 = 1
+			var val uint32 = 1
 			if err := innerMap.Update(keyBuf[:], val, 0); err != nil {
 				log.Printf("[monitored_devices] Failed to insert cgroup %d for veth %s: %v", cgID, vethName, err)
 				continue
