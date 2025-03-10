@@ -38,7 +38,7 @@ struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 64);
     __uint(key_size, sizeof(__u64));
-    __uint(value_size, sizeof(int));
+    __uint(value_size, sizeof(__s32));
 } inner_map_template SEC(".maps") = {};
 
 // monitored_devices outer map: key는 [IFNAMSIZ] 바이트 (ethernet device name)
