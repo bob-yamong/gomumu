@@ -31,7 +31,7 @@ jobs:
       - name: Select for zip
         run: |
           mkdir -p gomumu_config
-          cp -r operator/config gomumu_config/operator/
+          cp -r operator/config gomumu_config/operator/config/
           cp -r yaml gomumu_config/yaml/
 
       - name: Archive release assets with gzip
