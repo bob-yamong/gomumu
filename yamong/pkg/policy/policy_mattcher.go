@@ -23,7 +23,7 @@ var (
 )
 
 // updateMonitoredDevices: 실제로 network_monitor.go에 있는 업데이트 함수를 호출
-func updateMonitoredDevices() {
+func UpdateMonitoredDevices() {
 	mdMap := GetMonitoredDevicesMap()
 	if mdMap == nil {
 		log.Println("[policy_matcher] monitoredDevicesMap is nil - skip update")
@@ -104,7 +104,7 @@ func InitPolicyMatching(n string) {
 				return
 			}
 			matchPolicyToAllPods(pol)
-			updateMonitoredDevices() // 필요하다면 정책 변경에도 호출
+			UpdateMonitoredDevices() // 필요하다면 정책 변경에도 호출
 		},
 		UpdateFunc: func(oldObj, newObj interface{}) {
 			oldPol, err := convertToPolicy(oldObj)
@@ -118,7 +118,7 @@ func InitPolicyMatching(n string) {
 				return
 			}
 
-			updateMonitoredDevices() // 필요하다면
+			UpdateMonitoredDevices() // 필요하다면
 
 			// 이전 정책 제거 후 새로운 정책 매칭
 			matchStore.RemovePolicy(oldPol.Name)

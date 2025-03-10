@@ -111,6 +111,8 @@ func main() {
 	// 8.Policy Matching 초기화 (feeder 전달)
 	policy.InitPolicyMatching(*nodeName)
 
+	policy.UpdateMonitoredDevices()
+
 	// 9. Wait for Ctrl+C or SIGTERM
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
