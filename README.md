@@ -26,6 +26,7 @@ echo "export DOCKER_REGISTRY_SERVER=YOUR_DOCKER_REGISTRY_SERVER" >> ~/.bashrc
 echo "export DOCKER_REGISTRY_USERNAME=YOUR_DOCKER_REGISTRY_USERNAME" >> ~/.bashrc
 echo "export DOCKER_REGISTRY_PASSWORD=YOUR-DOCKER_REGISTRY_PASSWORD" >> ~/.bashrc
 echo "export OPERATOR_NAMESPACE=YOUR_OPERATOR_NAMESPACE" >> ~/.bashrc
+source ~/.bashrc
 ```
 ### Enable lsm
 ```sh
@@ -42,16 +43,7 @@ bash ./scripts/setup/install-go.sh
 source ~/.bashrc
 go version
 ```
-### Install docker
-```sh
-bash ./scripts/setup/install-docker.sh
-sudo usermod -aG docker $USER
-#-------
-# exit
-# -------
-echo $DOCKER_REGISTRY_PASSWORD | docker login -u $DOCKER_REGISTRY_USERNAME --password-stdin $DOCKER_REGISTRY_SERVER
 
-```
 ### Add alias
 ```sh
 sudo snap alias microk8s.kubectl kubectl
