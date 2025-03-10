@@ -94,7 +94,8 @@ func UpdateMonitoredDevicesMap(ctx context.Context, lister *PodDetailLister, mon
 		}
 
 		// outer map에 inner map FD 등록
-		if err := monitoredDevicesMap.Update(outerKey, innerMap.FD(), 0); err != nil {
+		fd := uint32(innerMap.FD()) // 명시적으로 uint32로 변환
+		if err := monitoredDevicesMap.Update(outerKey, fd, 0); err != nil {
 			log.Printf("[monitored_devices] Failed to update outer map for veth %s: %v", vethName, err)
 			innerMap.Close()
 			continue
