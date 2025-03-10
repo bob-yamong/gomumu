@@ -1,0 +1,53 @@
+name: Create Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: 
+      - self-hosted
+    steps:
+      # 버전 추출: 'refs/tags/v1.2.3'에서 'v1.2.3'만 추출
+      - name: Set version variable
+        id: get_version
+        run: echo "::set-output name=version::${GITHUB_REF#refs/tags/}"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '>=1.23.4'
+
+      - name: Select for zip
+        run: |
+          mkdir -p gomumu_config
+          cp -r operator/config gomumu_config/operator/
+          cp -r yaml gomumu_config/yaml/
+
+      - name: Archive release assets with gzip
+        run: |
+          tar -czvf release-${{ steps.get_version.outputs.version }}.tar.gz gomumu_config
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ github.ref }}
+          release_name: Release ${{ github.ref }}
+          body: |
+            변경 사항에 대한 설명을 여기에 작성하세요.
+          draft: true    # 초안 상태로 생성하려면 true로 변경
+          prerelease: true  # 프리릴리즈로 생성하려면 true로 변경
+
+      - name: Upload Release Asset
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: release-${{ steps.get_version.outputs.version }}.tar.gz
+          asset_name: release-${{ steps.get_version.outputs.version }}.tar.gz
+          asset_content_type: application/gzip
